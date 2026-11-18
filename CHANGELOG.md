@@ -15,6 +15,25 @@ P0/P1 + dashboard 正线 + 验收期三处 UI 修复,已通过 258 测试与实�
 
 ### 新增
 
+- **视觉通道(ADR-017 修订 1,2026-11-18)** —— 两人四目相对的瞬间,各自主观视角抓一帧
+  (眼高 1.45 m / FOV 55° / 320×200)走已有的 `/vision/analyze`(`vision` 独立 provider 档案),
+  返回的一句话进 `recent_visual_note` 与聊天日志;视觉后端未配置或 headless 时静默跳过,
+  没有视觉模型的用户行为不变。把图像直传 chat 请求仍未做(对话链路无图片入口)。
+
+- **双 AI 同场:小玲与小奈互相看见(ADR-017,2026-11-18)** —— 3D 探索场景新增
+  **在场感知层** `AgentPresence3D`:与眼部射线 `PerceptionRay3D` 分工(射线答「正前方
+  窄视野里有什么物件」,在场感知答「另一个人看不看得见、是不是也看着我、她在做什么」),
+  协议仍是 `spring_heaven.perception.v1`,只输出距离 / 方位词 / 朝向词 / 动作词,
+  零坐标、零向量、零截图;小奈作为第二个 `LingAgent3D` 实例入场(role_id=nai、
+  display_name=小奈、冷色 visual_tint),`PerceptionRay3D.collision_mask` 由 1 改成 3
+  之后她才看得见 collision_layer=2 的角色本体;控制器把 `other_agents` 与
+  `mutual_gaze_with` 按 entity_id 并入感知快照(同场感知优先,保留射线独有的物件
+  观察,同一实体不重复)。场景每 0.3s 判定互视,看见即转向对方(注视 1.2s、每 0.3s
+  刷新),四目相对按上升沿触发本地台词(24s 冷却、三组轮换);`MutualPerceptionCheck`
+  36 条断言(协议 / 角色绑定 / 面对面互视 / 单方面注视 / 墙体遮挡 / 距离上限 /
+  未注册 / 自配对 / 禁止字段)已进 CI;实机 mutual_gaze=true(相距 1.7m,双方 facing
+  均为 true)。`SceneActionContract` 与 `vision_available=false` 未改动,动作空间
+  仍只属于小玲
 - **Live2D 表现后端(Live2DRig 适配器)** —— 按 PresentationArchitecture 预留路径落地的
   第三个表现后端:与 PortraitRig2D 逐方法同调用面(角色/表情/思考/身体状态/说话/
   TTS 口型/文本关键词表情),零静态 gd_cubism 依赖(CI 与无插件机器照常编译),

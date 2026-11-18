@@ -60,6 +60,10 @@ enum ActionMode {
 @export_range(0.15, 0.6, 0.01) var body_radius := 0.29
 @export_range(0.5, 3.0, 0.05) var name_label_height := 1.9
 
+@export_category("多角色同场")
+## 同一间房里出现第二个本体时,用色调把彼此区分开。白色 = 不染色。
+@export var visual_tint := Color(1, 1, 1, 1)
+
 @onready var navigation_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var visual_pivot: Node3D = $VisualPivot
 @onready var ground_probe: RayCast3D = $GroundProbe
@@ -97,6 +101,9 @@ var _mood_dominance := 0.0
 var _mood_words := ""
 var _mood_phase := 0.0
 var _visual_base_y := 0.0
+# 多角色同场:临时把视线转向另一个角色,计时结束交还给导航转向
+var _gaze_hold_seconds := 0.0
+var _gaze_yaw := 0.0
 
 
 func _ready() -> void:
@@ -104,6 +111,8 @@ func _ready() -> void:
 	Settings.runtime_tuning_changed.connect(_apply_runtime_tuning)
 	_apply_runtime_tuning(Settings.get_runtime_tuning())
 	_configure_character_shape()
+	_bind_perception_ray_role()
+	_apply_visual_tint()
 	navigation_agent.avoidance_enabled = enable_dynamic_avoidance
 	navigation_agent.avoidance_priority = avoidance_priority
 	if enable_dynamic_avoidance and not navigation_agent.velocity_computed.is_connected(
@@ -169,6 +178,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_animate_mood_pose(delta)
+	_update_gaze(delta)
 
 
 func _animate_mood_pose(delta: float) -> void:
@@ -255,6 +265,95 @@ func command_stop() -> void:
 	_reset_progress_tracking()
 	_set_navigation_target(global_position)
 	_set_status("stopped", true)
+
+
+## 多角色同场:把头转向另一个角色的位置,保持 hold_seconds 秒后自动归还给导航。
+## 只旋转视觉节点,不动导航、探针与碰撞体。
+func look_toward(world_position: Vector3, hold_seconds := 2.0) -> bool:
+	if not is_instance_valid(visual_pivot):
+		return false
+	var offset := world_position - global_position
+	offset.y = 0.0
+	if offset.length_squared() <= 0.0001:
+		return false
+	_gaze_yaw = atan2(-offset.x, -offset.z)
+	_gaze_hold_seconds = maxf(_gaze_hold_seconds, clampf(hold_seconds, 0.2, 10.0))
+	return true
+
+
+func release_look() -> void:
+	_gaze_hold_seconds = 0.0
+
+
+## 当前脸朝向的水平前向。感知层用它判断「谁在看着谁」。
+func get_visual_forward() -> Vector3:
+	if not is_instance_valid(visual_pivot):
+		return Vector3(0.0, 0.0, -1.0)
+	var forward := -visual_pivot.global_transform.basis.z
+	forward.y = 0.0
+	if forward.length_squared() <= 0.0001:
+		return Vector3(0.0, 0.0, -1.0)
+	return forward.normalized()
+
+
+func get_display_name() -> String:
+	return display_name
+
+
+func get_gaze_state() -> Dictionary:
+	return {
+		"looking": _gaze_hold_seconds > 0.0,
+		"hold_remaining": snappedf(maxf(_gaze_hold_seconds, 0.0), 0.1),
+	}
+
+
+func _update_gaze(delta: float) -> void:
+	if _gaze_hold_seconds <= 0.0:
+		return
+	_gaze_hold_seconds = maxf(0.0, _gaze_hold_seconds - delta)
+	if not is_instance_valid(visual_pivot):
+		return
+	visual_pivot.rotation.y = lerp_angle(
+		visual_pivot.rotation.y,
+		_gaze_yaw,
+		clampf(turn_speed * delta * 1.6, 0.0, 1.0)
+	)
+
+
+## 多角色同场:眼部感知射线跟随本人角色标识,免得小奈继承小玲的观察者身份。
+func _bind_perception_ray_role() -> void:
+	var ray := get_node_or_null("VisualPivot/PerceptionRay3D")
+	if ray == null or not ray.has_method("scan"):
+		return
+	ray.set("observer_role_id", role_id)
+
+
+## 给同一套占位模型按角色染色,让两个 AI 在房间里一眼能分开。
+func _apply_visual_tint() -> void:
+	if not is_instance_valid(visual_pivot):
+		return
+	_apply_visual_tint_to(visual_pivot)
+
+
+func _apply_visual_tint_to(root_node: Node) -> void:
+	if visual_tint.is_equal_approx(Color(1, 1, 1, 1)) or not is_instance_valid(root_node):
+		return
+	for node in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in mesh_instance.mesh.get_surface_count():
+			var material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+			if material == null:
+				continue
+			var tinted := material.duplicate() as StandardMaterial3D
+			tinted.albedo_color = Color(
+				material.albedo_color.r * visual_tint.r,
+				material.albedo_color.g * visual_tint.g,
+				material.albedo_color.b * visual_tint.b,
+				material.albedo_color.a
+			)
+			mesh_instance.set_surface_override_material(surface_index, tinted)
 
 
 ## 给 HUD、CompanionCore 动作执行器和诊断工具使用的稳定快照。
@@ -368,6 +467,7 @@ func _begin_local_placeholder_load() -> void:
 	_local_visual_instance.position = local_visual_offset
 	_local_visual_instance.rotation_degrees = local_visual_rotation_degrees
 	visual_pivot.add_child(_local_visual_instance)
+	_apply_visual_tint_to(_local_visual_instance)
 	_set_fallback_visual_visible(false)
 	_local_visual_loading = false
 	local_visual_loaded.emit(true, requested_path)
@@ -491,6 +591,9 @@ func _apply_gravity(delta: float) -> void:
 
 func _turn_visual_toward(direction: Vector3, delta: float) -> void:
 	if direction.length_squared() <= 0.0001:
+		return
+	# 正看着别人时把朝向让给注视目标,避免两套转向互相拉扯
+	if _gaze_hold_seconds > 0.0:
 		return
 	# Godot 模型正面采用 -Z；只旋转视觉节点，不扰动导航与探针坐标系。
 	var target_yaw: float = atan2(-direction.x, -direction.z)

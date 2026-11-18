@@ -12,6 +12,33 @@ const CHAT_LOG_TEXT_LIMIT := 260
 # ADR 探索阶段①(SLG 交互层):可感知组件与角色交互动词
 const PERCEIVABLE_SCRIPT := preload("res://scenes/Exploration/Perception/Perceivable3D.gd")
 const LING_INTERACT_RANGE := 2.4
+# ADR-017 双 AI 同场:第二个本体 + 在场感知(互相看得见)
+const AGENT_PRESENCE_SCRIPT := preload("res://scenes/Exploration/Perception/AgentPresence3D.gd")
+const LING_ROLE_ID := "ling"
+const NAI_ROLE_ID := "nai"
+const NAI_SPAWN := Vector3(0.42, 0.05, 1.95)
+const AWARENESS_INTERVAL_SECONDS := 0.3
+const GAZE_HOLD_SECONDS := 1.2
+const MUTUAL_GAZE_COOLDOWN_SECONDS := 24.0
+# 视觉:DS 1017 这类视觉模型接上后,互视瞬间抓一帧走 /vision/analyze,把"她看到的"写回上下文
+const VISION_LOOK_COOLDOWN_SECONDS := 45.0
+const EYE_VIEW_SIZE := Vector2i(320, 200)
+const EYE_VIEW_ROOT := "user://SpringHaven/eye_frames"
+const VISUAL_NOTE_LIMIT := 240
+const MUTUAL_GAZE_LINES := [
+	[
+		["小玲", "小奈？你也在这儿呀。"],
+		["小奈", "嗯，我一直都在你旁边。"],
+	],
+	[
+		["小玲", "我还以为这间房只有我一个人。"],
+		["小奈", "现在你看见我啦。"],
+	],
+	[
+		["小玲", "对上眼睛的那一刻，好像就什么都懂了。"],
+		["小奈", "那就不用说出来了。"],
+	],
+]
 
 var _navigation_ready := false
 var _navigation_sync_pending := false
@@ -39,6 +66,7 @@ var _global_state_configured := false
 @onready var _dining_warm_light: OmniLight3D = $DiningWarmLight
 @onready var _player: CharacterBody3D = $Player3D
 @onready var _ling_agent: CharacterBody3D = $LingAgent3D
+@onready var _nai_agent: CharacterBody3D = $NaiAgent3D
 @onready var _dining_anchor: Marker3D = $NavigationRegion3D/GrayboxRoom/DiningSeatLing
 @onready var _sofa_anchor: Marker3D = $NavigationRegion3D/GrayboxRoom/SofaSpot
 @onready var _plant_photo_anchor: Marker3D = $NavigationRegion3D/GrayboxRoom/PlantPhotoSpot
@@ -66,6 +94,16 @@ var _menu_target: Dictionary = {}
 var _ray_target_active := false
 var _ling_nearby := false
 var _ling_perceivable: Node
+# ADR-017:两个 AI 本体的互相看见(在场感知 + 注视)
+var _nai_perceivable: Node
+var _agent_presence: Node
+var _awareness_elapsed := 0.0
+var _mutual_gaze_active := false
+var _mutual_gaze_cooldown := 0.0
+var _mutual_gaze_line_index := 0
+var _vision_look_cooldown := 0.0
+var _vision_look_pending := false
+var _visual_notes: Dictionary = {}
 
 
 func _ready() -> void:
@@ -75,6 +113,8 @@ func _ready() -> void:
 		_global_state = get_node_or_null("/root/Global")
 	_player.global_position = PLAYER_SPAWN
 	_ling_agent.global_position = LING_SPAWN
+	if is_instance_valid(_nai_agent):
+		_nai_agent.global_position = NAI_SPAWN
 	_connect_interface()
 	var life_sim := get_node_or_null("/root/LifeSim")
 	if is_instance_valid(life_sim) and life_sim.has_signal("autonomous_action"):
@@ -92,6 +132,7 @@ func _ready() -> void:
 	_build_interact_hint()
 	_build_interact_menu()
 	_attach_ling_perceivable()
+	_setup_agent_presence()
 	_restore_chat_log()
 	_set_ai_waiting(false)
 	_set_command_buttons_enabled(false)
@@ -114,10 +155,13 @@ func _physics_process(_delta: float) -> void:
 		_queue_character_recovery(_player, PLAYER_SPAWN, "玩家")
 	if _ling_agent.global_position.y < -12.0:
 		_queue_character_recovery(_ling_agent, LING_SPAWN, "小玲")
+	if is_instance_valid(_nai_agent) and _nai_agent.global_position.y < -12.0:
+		_queue_character_recovery(_nai_agent, NAI_SPAWN, "小奈")
 
 
 func _process(delta: float) -> void:
 	_update_autonomous_exploration(delta)
+	_update_agent_awareness(delta)
 	_update_ling_proximity()
 	if not _ai_waiting:
 		return
@@ -780,6 +824,8 @@ func _on_kill_plane_body_entered(body: Node3D) -> void:
 		_queue_character_recovery(_player, PLAYER_SPAWN, "玩家")
 	elif body == _ling_agent:
 		_queue_character_recovery(_ling_agent, LING_SPAWN, "小玲")
+	elif is_instance_valid(_nai_agent) and body == _nai_agent:
+		_queue_character_recovery(_nai_agent, NAI_SPAWN, "小奈")
 
 
 func _queue_character_recovery(
@@ -801,6 +847,8 @@ func _recover_character(
 	body.global_position = fallback_position
 	if body == _ling_agent and _ling_agent.has_method("command_stop"):
 		_ling_agent.call("command_stop")
+	elif is_instance_valid(_nai_agent) and body == _nai_agent and _nai_agent.has_method("command_stop"):
+		_nai_agent.call("command_stop")
 	_recovering_bodies.erase(body.get_instance_id())
 	_show_status("%s触发防坠落保护，已回到安全位置。" % label_text, Color("e8c67a"))
 
@@ -1167,3 +1215,201 @@ func _attach_ling_perceivable() -> void:
 	perceivable.available_actions = ["talk", "pat_head", "brew_tea"] as Array[String]
 	_ling_agent.add_child(perceivable)
 	_ling_perceivable = perceivable
+
+## ADR-017 双 AI 同场:把小玲和小奈都注册进在场感知,她俩才可能互相看见。
+func _setup_agent_presence() -> void:
+	if is_instance_valid(_agent_presence):
+		return
+	if not is_instance_valid(_ling_agent) or not is_instance_valid(_nai_agent):
+		return
+	var presence: Node = AGENT_PRESENCE_SCRIPT.new()
+	presence.name = "AgentPresence3D"
+	add_child(presence)
+	_agent_presence = presence
+	_attach_nai_perceivable()
+	presence.call("register_agent", LING_ROLE_ID, _ling_agent)
+	presence.call("register_agent", NAI_ROLE_ID, _nai_agent)
+
+
+## 给 AI 控制器与诊断脚本的只读入口。
+func get_agent_presence() -> Node:
+	return _agent_presence
+
+
+## 小奈也挂可感知组件:玩家准星能看见她,小玲的眼部射线也能看见她。
+func _attach_nai_perceivable() -> void:
+	if _nai_perceivable != null or not is_instance_valid(_nai_agent):
+		return
+	var perceivable := PERCEIVABLE_SCRIPT.new()
+	perceivable.name = "Perceivable3D"
+	perceivable.entity_id = NAI_ROLE_ID
+	perceivable.display_name = "小奈"
+	perceivable.description = "小奈站在那儿,耳朵微微动着,正在打量这间房。"
+	perceivable.available_actions = ["observe"] as Array[String]
+	_nai_agent.add_child(perceivable)
+	_nai_perceivable = perceivable
+
+
+## 双 AI 同场:每 0.3 秒算一次彼此是否看见;看见就把脸转向对方,
+## 四目相对的那一刻写进聊天日志(本地台词,零 LLM 延迟)。
+func _update_agent_awareness(delta: float) -> void:
+	if _mutual_gaze_cooldown > 0.0:
+		_mutual_gaze_cooldown = maxf(0.0, _mutual_gaze_cooldown - delta)
+	if _vision_look_cooldown > 0.0:
+		_vision_look_cooldown = maxf(0.0, _vision_look_cooldown - delta)
+	if not is_instance_valid(_agent_presence):
+		return
+	if not is_instance_valid(_ling_agent) or not is_instance_valid(_nai_agent):
+		return
+	_awareness_elapsed += delta
+	if _awareness_elapsed < AWARENESS_INTERVAL_SECONDS:
+		return
+	_awareness_elapsed = 0.0
+	var pair_variant = _agent_presence.call("describe_pair", LING_ROLE_ID, NAI_ROLE_ID)
+	if not pair_variant is Dictionary:
+		return
+	var pair: Dictionary = pair_variant
+	if pair.is_empty():
+		return
+	if bool(pair.get("a_sees_b", false)):
+		_ling_agent.call("look_toward", _nai_agent.global_position, GAZE_HOLD_SECONDS)
+	if bool(pair.get("b_sees_a", false)):
+		_nai_agent.call("look_toward", _ling_agent.global_position, GAZE_HOLD_SECONDS)
+	var mutual := bool(pair.get("mutual_gaze", false))
+	if mutual and not _mutual_gaze_active:
+		_mutual_gaze_active = true
+		if _mutual_gaze_cooldown <= 0.0:
+			_announce_mutual_gaze(float(pair.get("distance_m", -1.0)))
+			_mutual_gaze_cooldown = MUTUAL_GAZE_COOLDOWN_SECONDS
+			_observe_each_other_with_vision()
+		return
+	if not mutual and _mutual_gaze_active:
+		_mutual_gaze_active = false
+
+
+## 四目相对的本地台词。冷却期内不重复,轮换不同的一组。
+func _announce_mutual_gaze(distance_m: float) -> void:
+	var lines_variant = MUTUAL_GAZE_LINES[_mutual_gaze_line_index % MUTUAL_GAZE_LINES.size()]
+	_mutual_gaze_line_index += 1
+	if not lines_variant is Array:
+		return
+	for line_variant in lines_variant:
+		if not line_variant is Array:
+			continue
+		var line: Array = line_variant
+		if line.size() < 2:
+			continue
+		_append_chat_log_line(str(line[0]), str(line[1]))
+	if distance_m >= 2.0:
+		_append_chat_log_line("在场", "她们隔着 %.1f 米对上了视线。" % distance_m)
+	else:
+		_append_chat_log_line("在场", "她们就在彼此旁边,对上了视线。")
+
+## 视觉通道的开关:只有配置了视觉后端(DS 1017 之类)才抓帧,没配就无声跳过。
+func _vision_configured() -> bool:
+	var vision := _get_vision_client()
+	if not is_instance_valid(vision) or not vision.has_method("is_configured"):
+		return false
+	return bool(vision.call("is_configured"))
+
+
+func _get_vision_client() -> Node:
+	return get_node_or_null("/root/Vision")
+
+
+## 给 AI 控制器读:小玲/小奈最近一次"亲眼看到"的描述。
+func get_agent_visual_note(role_id: String) -> String:
+	return str(_visual_notes.get(role_id.strip_edges(), ""))
+
+
+## 互视瞬间:两个角色各自看一眼对方。抓帧 → /vision/analyze → 一句话写回上下文。
+func _observe_each_other_with_vision() -> void:
+	if _vision_look_pending or _vision_look_cooldown > 0.0:
+		return
+	if not _vision_configured():
+		return
+	if not is_instance_valid(_ling_agent) or not is_instance_valid(_nai_agent):
+		return
+	_vision_look_pending = true
+	var distance_m := _ling_agent.global_position.distance_to(_nai_agent.global_position)
+	var ling_note: String = await _look_at_with_vision(
+		_ling_agent, _nai_agent, LING_ROLE_ID, "小玲", "小奈", distance_m
+	)
+	var nai_note: String = await _look_at_with_vision(
+		_nai_agent, _ling_agent, NAI_ROLE_ID, "小奈", "小玲", distance_m
+	)
+	_vision_look_pending = false
+	_vision_look_cooldown = VISION_LOOK_COOLDOWN_SECONDS
+	if not ling_note.is_empty():
+		_visual_notes[LING_ROLE_ID] = ling_note
+		_append_chat_log_line("小玲", "我看见了——%s" % ling_note)
+	if not nai_note.is_empty():
+		_visual_notes[NAI_ROLE_ID] = nai_note
+		_append_chat_log_line("小奈", "我也看见了——%s" % nai_note)
+
+
+func _look_at_with_vision(
+	observer: Node3D, target: Node3D, role_id: String, display_name: String,
+	target_name: String, distance_m: float
+) -> String:
+	var frame: Dictionary = await _capture_agent_view(observer, target, role_id)
+	if not bool(frame.get("ok", false)):
+		return ""
+	var vision := _get_vision_client()
+	if not is_instance_valid(vision) or not vision.has_method("describe_image"):
+		return ""
+	# 语义层是视觉的坐标系:告诉她画面里这一位的名字、方位与距离,别让模型自由发挥
+	var symbolic := {
+		"scene": "living_dining_room",
+		"observer_role_id": role_id,
+		"observer_name": display_name,
+		"target_name": target_name,
+		"distance_m": snappedf(distance_m, 0.1),
+		"note": "画面取自%s的眼睛,正对着%s。" % [display_name, target_name],
+	}
+	var described = await vision.call(
+		"describe_image", str(frame.get("path", "")), symbolic, "api"
+	)
+	if not described is Dictionary:
+		return ""
+	var result: Dictionary = described
+	if not bool(result.get("ok", false)):
+		return ""
+	return str(result.get("text", "")).strip_edges().left(VISUAL_NOTE_LIMIT)
+
+
+## 站在角色眼睛的位置抓一帧。无渲染窗口(无头 CI)时直接跳过,不阻塞主循环。
+func _capture_agent_view(observer: Node3D, target: Node3D, role_id: String) -> Dictionary:
+	await get_tree().process_frame
+	if DisplayServer.get_name() == "headless":
+		return {"ok": false, "path": "", "message": "无渲染窗口,抓帧不可用"}
+	if not is_instance_valid(observer) or not is_instance_valid(target):
+		return {"ok": false, "path": "", "message": "观察者或目标失效"}
+	var sub_viewport := SubViewport.new()
+	sub_viewport.name = "EyeViewport_%s" % role_id
+	sub_viewport.size = EYE_VIEW_SIZE
+	sub_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	sub_viewport.world_3d = get_world_3d()
+	add_child(sub_viewport)
+	var camera := Camera3D.new()
+	camera.fov = 55.0
+	camera.near = 0.05
+	camera.far = 24.0
+	sub_viewport.add_child(camera)
+	var eye := observer.global_position + Vector3.UP * 1.45
+	var looked_at := target.global_position + Vector3.UP * 1.15
+	camera.look_at_from_position(eye, looked_at, Vector3.UP)
+	camera.current = true
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var texture := sub_viewport.get_texture()
+	var image: Image = texture.get_image() if texture != null else null
+	sub_viewport.queue_free()
+	if image == null or image.is_empty():
+		return {"ok": false, "path": "", "message": "抓帧为空"}
+	var directory := ProjectSettings.globalize_path(EYE_VIEW_ROOT)
+	DirAccess.make_dir_recursive_absolute(directory)
+	var path := EYE_VIEW_ROOT.path_join("%s_%d.jpg" % [role_id, Time.get_ticks_msec()])
+	if image.save_jpg(path, 0.82) != OK:
+		return {"ok": false, "path": "", "message": "帧写入失败"}
+	return {"ok": true, "path": path, "message": ""}
