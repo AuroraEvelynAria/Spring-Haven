@@ -15,6 +15,13 @@ P0/P1 + dashboard 正线 + 验收期三处 UI 修复,已通过 258 测试与实�
 
 ### 新增
 
+- **三 AI 同场:汐汐入场,互感泛化为三对(ADR-017 第二阶段,2026-11-27)** —— 汐汐作为
+  第三个 `LingAgent3D` 实例站进 3D 探索场景(深海蓝 visual_tint、电视柜南侧空地出生点),
+  互感循环把当前有效本体两两配对(0.3s 一轮、3 对),四目相对的本地台词/上升沿/24s
+  冷却按对独立,旁白点名双方;感知层 `AgentPresence3D` 零改动(注册即互见),
+  `MutualPerceptionCheck` 36→50 条断言;`SceneActionContract` 仍 ling-only,汐汐与小奈
+  同规——在场、不发号施令。
+
 - **视觉通道(ADR-017 修订 1,2026-11-18)** —— 两人四目相对的瞬间,各自主观视角抓一帧
   (眼高 1.45 m / FOV 55° / 320×200)走已有的 `/vision/analyze`(`vision` 独立 provider 档案),
   返回的一句话进 `recent_visual_note` 与聊天日志;视觉后端未配置或 headless 时静默跳过,

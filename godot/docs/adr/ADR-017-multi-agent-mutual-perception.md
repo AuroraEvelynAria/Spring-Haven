@@ -147,6 +147,16 @@
 * **无渲染窗口自动降级**:headless(CI)直接返回 `无渲染窗口,抓帧不可用`,不阻塞主循环。
 * **仍未做(原 D7 保留部分)**:把图像作为附件直传 chat 请求。当前对话链路(`send_chat`)没有图片入口,`service` 的 `attachments` 是回复方向;且 `vision_available` 在 Godot 两处 + 后端两处仍硬绑 false(`SceneActionContract.gd:89/183`、`prompting.py:682`、`scene_actions.py:39`)。真直传是一次独立的协议改动。
 
+## 修订 2(2026-11-27):三 AI 同场——汐汐站进 3D 探索场景
+
+第一阶段落地的是「双 AI 同场」;本修订把第三位同住人汐汐作为**第三个 `LingAgent3D` 场景实例**(同样不复制脚本)放进探索房间,互感从单对泛化为三对。感知层 `AgentPresence3D` 的设计在第一阶段就已是角色无关实现,因此**零改动**:注册即互见。
+
+* **第三本体实例化**:`ExplorationWorld.tscn` 新增 `XixiAgent3D`(镜像 `NaiAgent3D` 块,复用同一 ExtResource):`role_id = "xixi"`、`display_name = "汐汐"`、`visual_tint = Color(0.494, 0.784, 0.910, 1)`(深海蓝 #7EC8E8)。出生点 `XIXI_SPAWN = (2.15, 0.05, 3.7)`:原提案 `(2.6, 0.05, 0.9)` 落在贵妃位 `SofaChaise` 隐形碰撞体(X∈[2.235, 3.085]×Z∈[0.315, 2.115])内部,就近挪到电视柜南侧空地——离小玲/小奈平面约 3.4 m / 2.5 m,胶囊体离最近家具 ≥ 0.15 m。汐汐同时挂 `Perceivable3D`(`entity_id = xixi`,动词 `observe`),摔落恢复与防坠落走小奈同款分支。
+* **互感循环按对泛化**:`_update_agent_awareness()` 从写死 `describe_pair("ling", "nai")` 改为把**当前有效本体两两配对**(n=3 → 3 对,每 0.3 s 一轮)逐对判定;看见即 `look_toward` 的方向语义不变。互视的**上升沿、24 s 冷却、台词轮换按对独立**记录(`_pair_gaze` 字典,key = 排序后的 `"a|b"`);`MUTUAL_GAZE_LINES` 改为按对索引的字典,`"ling|nai"` 三组台词原文未动,`"ling|xixi"` 与 `"nai|xixi"` 各新写三组(日常口吻、不破第四面墙、不解释内部机制)。旁白句点名双方:`在场:%s和%s就在彼此旁边,对上了视线。` / `在场:%s和%s隔着 %.1f 米对上了视线。`——三人同场时「她们」指代不明。互视瞬间的视觉抓帧 `_observe_each_other_with_vision()` 同步改为按对调用,`_vision_look_pending` 保证一次只处理一对。
+* **感知层零改动,注册即互见**:`_setup_agent_presence()` 改为「小玲有效才建 presence;ling/nai/xixi 各自 `is_instance_valid` 就注册」,不再因某一体缺席而整体不建。`AgentPresence3D.gd` 一行未改;控制器 `build_perception_state()` 的 `other_agents` / `mutual_gaze_with` 自动含 xixi。
+* **仍保持的边界**:`SceneActionContract` 仍 ling-only(汐汐与小奈同规:在场、不发号施令、不吃自主导航事件,`_on_life_autonomous_action` 等 ling 专属逻辑未动);玩家仍未纳入在场感知(注册的仍是三个 AI 本体);聊天历史回放白名单(ExplorationWorld 与 ExplorationAIController 各持一份 `ROLE_DISPLAY_NAMES` 小字典)加 xixi→汐汐。
+* **验收夹具扩充**:`MutualPerceptionCheck` 从 36 条扩到 50 条断言,新增三角色组:注册后 `registered_roles() == ["ling", "nai", "xixi"]`;`observe("ling")` 同时含小奈与汐汐且按 `distance_m` 升序;`describe_pair("nai", "xixi")` 面对面互视 true、背对非互视;nai-xixi 中间加墙后 `sees` / `mutual_gaze` 为假、移墙恢复;未注册角色对汐汐不可见。仍为 `SceneTree` 纯夹具、零 autoload 依赖,`passed=N` 用实际断言计数变量输出。
+
 ## 相关
 
 * [ADR-002 LLM 上下文数值卫生](ADR-002-llm-numeric-hygiene.md) —— 只给词语不给数值,与本文 D2 是同一条纪律

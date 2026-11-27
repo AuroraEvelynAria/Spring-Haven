@@ -22,9 +22,9 @@
 | ADR-014 | [ADR-014-ebbinghaus-stability.md](ADR-014-ebbinghaus-stability.md) | 艾宾浩斯正式化(intrinsic 稳定度系数与方向修正) | 已落地 |
 | ADR-015 | [ADR-015-entity-constellation.md](ADR-015-entity-constellation.md) | 实体星座图(实体-主张层进图谱) | 已落地(有修订) |
 | ADR-016 | [ADR-016-story-spine-and-beats.md](ADR-016-story-spine-and-beats.md) | 故事脊椎与节拍(作者给骨架、状态给演绎的"线性但有分支") | **部分落地**(第 1/1.5/2/3 步已实现,验收判据进 CI 未做) |
-| ADR-017 | [ADR-017-multi-agent-mutual-perception.md](ADR-017-multi-agent-mutual-perception.md) | 双 AI 同场——在场感知层让小玲与小奈在 3D 世界里互相看见 | 已落地(第一阶段:视觉与感知) |
+| ADR-017 | [ADR-017-multi-agent-mutual-perception.md](ADR-017-multi-agent-mutual-perception.md) | 双 AI 同场——在场感知层让小玲与小奈在 3D 世界里互相看见 | 已落地(第二阶段:三人同场) |
 
-> **状态统计(2026-10-13 逐条对代码复核,2026-11-02 ADR-016 升部分落地,2026-11-18 追加 ADR-017)**:已落地 **11**(其中新增 1 篇:ADR-017 第一阶段视觉与感知) · 部分落地 **2**(ADR-003 Phase 2 待定;ADR-016 验收判据与枢轴 UI 打磨未完) · 参考 **1**(ADR-001 附录) · 草案(零实现) **4**(ADR-005 / 006 / 007 / 008)。
+> **状态统计(2026-10-13 逐条对代码复核,2026-11-02 ADR-016 升部分落地,2026-11-18 追加 ADR-017,2026-11-27 ADR-017 第二阶段三人同场)**:已落地 **11**(其中新增 1 篇:ADR-017,第一阶段视觉与感知、第二阶段汐汐入场三对互感) · 部分落地 **2**(ADR-003 Phase 2 待定;ADR-016 验收判据与枢轴 UI 打磨未完) · 参考 **1**(ADR-001 附录) · 草案(零实现) **4**(ADR-005 / 006 / 007 / 008)。
 > 复核方式:全量检索 `companion-core/src/` 与 `godot/` 对应实现与测试(如 `test_entity_claims.py` / `test_graph_as_of.py` / `test_ebbinghaus.py` / `test_consolidation.py`),而非依据文档自述。
 > 分布规律值得注意:**记忆与认知层(ADR-009~015)已全部落地,协议与传输层(ADR-005~008)全部未落地**。
 
