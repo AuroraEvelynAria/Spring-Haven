@@ -112,13 +112,27 @@ func _apply_state(state: State, message: String) -> void:
 	match state:
 		State.PREPARING, State.CONNECTING:
 			_dot.color = ThemeMgr.semantic("info")
-			_label.add_theme_color_override(
-				"font_color", Color(ThemeMgr.get_current_theme_data().secondary, 0.9)
-			)
+			# 微字对比度:全值不透明(旧版 0.9 半透明淡字),浅色加深/深色提亮。
+			_label.add_theme_color_override("font_color", _status_text_color())
 		State.CONNECTED:
 			_dot.color = ThemeMgr.semantic("success")
-			_label.add_theme_color_override("font_color", ThemeMgr.semantic("success"))
+			# 语义绿 #4CAF7D 在浅色底上只有 ≈2.4:1;浅色主题压暗一档到
+			# ≈4.2:1,深色主题原色 ≈6.6:1 已达标。仅调颜色,不改状态机。
+			_label.add_theme_color_override("font_color", _connected_text_color())
 		State.FAILED:
 			_dot.color = ThemeMgr.semantic("danger")
 			_label.add_theme_color_override("font_color", ThemeMgr.semantic("danger"))
 	_detail_button.visible = state == State.FAILED
+
+
+func _status_text_color() -> Color:
+	var data := ThemeMgr.get_current_theme_data()
+	if bool(data.is_dark):
+		return Color(str(data.secondary)).lightened(0.12)
+	return Color(str(data.secondary)).darkened(0.25)
+
+
+func _connected_text_color() -> Color:
+	if bool(ThemeMgr.get_current_theme_data().is_dark):
+		return ThemeMgr.semantic("success")
+	return ThemeMgr.semantic("success").darkened(0.25)
