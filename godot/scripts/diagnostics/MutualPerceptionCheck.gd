@@ -1,6 +1,6 @@
 extends SceneTree
 
-## ADR-017 双 AI 同场:在场感知的验收。
+## ADR-017 在场感知的验收(第二阶段起覆盖三 AI 同场:ling / nai / xixi)。
 ## 纯夹具,不加载场景、不依赖自动加载单例,可直接进 CI。
 
 const PRESENCE_SCRIPT := preload("res://scenes/Exploration/Perception/AgentPresence3D.gd")
@@ -102,6 +102,57 @@ func _run() -> void:
 	_expect(not presence.sees("ling", "ghost"), "未注册角色不应可见")
 	_expect(presence.describe_pair("ling", "ghost").is_empty(), "未注册角色不应有配对结论")
 	_expect(presence.describe_pair("ling", "ling").is_empty(), "自己不该和自己配对")
+
+	# ⑤ 三 AI 同场(ADR-017 第二阶段):第三本体注册后,感知层零改动即互见
+	var xixi := _add_agent(world, "xixi", Vector3(1.0, 0.0, 3.0))
+	_expect(presence.register_agent("xixi", xixi), "汐汐注册失败")
+	_expect(presence.registered_roles() == ["ling", "nai", "xixi"], "三角色注册清单错误")
+	await physics_frame
+
+	# 小玲的同场观察同时含小奈与汐汐,且按距离升序
+	var three: Dictionary = presence.observe("ling")
+	var three_others = three.get("observations", [])
+	_expect(three_others is Array and (three_others as Array).size() == 2, "三人同场观察数量错误")
+	if three_others is Array and (three_others as Array).size() == 2:
+		var nearer: Dictionary = (three_others as Array)[0]
+		var farther: Dictionary = (three_others as Array)[1]
+		_expect(
+			float(nearer.get("distance_m", 0.0)) <= float(farther.get("distance_m", 0.0)),
+			"三人同场观察没有按距离升序"
+		)
+		var seen_ids := [str(nearer.get("entity_id", "")), str(farther.get("entity_id", ""))]
+		_expect(seen_ids.has("nai") and seen_ids.has("xixi"), "同场观察缺少小奈或汐汐")
+
+	# 小奈与汐汐:面对面判定互视,背对时只是单向注视
+	_face(nai, xixi.global_position)
+	_face(xixi, nai.global_position)
+	await physics_frame
+	var nai_xixi: Dictionary = presence.describe_pair("nai", "xixi")
+	_expect(
+		bool(nai_xixi.get("a_sees_b", false)) and bool(nai_xixi.get("b_sees_a", false)),
+		"小奈与汐汐双向可见性错误"
+	)
+	_expect(bool(nai_xixi.get("mutual_gaze", false)), "小奈与汐汐面对面却非互视")
+	_face(xixi, xixi.global_position + Vector3(0.0, 0.0, 4.0))
+	await physics_frame
+	var one_sided_xixi: Dictionary = presence.describe_pair("nai", "xixi")
+	_expect(not bool(one_sided_xixi.get("mutual_gaze", true)), "汐汐背对时仍判互视")
+	_expect(bool(one_sided_xixi.get("a_sees_b", false)), "背对不该影响小奈看见汐汐")
+
+	# 小奈与汐汐中间加墙:可见与互视一起被挡住,移墙恢复
+	var pair_wall := _add_wall(world, Vector3(1.0, 0.0, 1.5))
+	await physics_frame
+	await physics_frame
+	_expect(not presence.sees("nai", "xixi"), "小奈与汐汐隔墙仍可见")
+	_expect(not presence.mutual_gaze("nai", "xixi"), "小奈与汐汐隔墙仍互视")
+	pair_wall.queue_free()
+	await physics_frame
+	await physics_frame
+	_expect(presence.sees("nai", "xixi"), "移墙后小奈与汐汐视线没有恢复")
+
+	# 未注册角色:对汐汐同样不可见、无配对结论
+	_expect(not presence.sees("xixi", "ghost"), "未注册角色对汐汐不应可见")
+	_expect(presence.describe_pair("xixi", "ghost").is_empty(), "汐汐与未注册角色不应有配对结论")
 
 	world.queue_free()
 	if _failures.is_empty():
