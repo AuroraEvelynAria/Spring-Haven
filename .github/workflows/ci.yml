@@ -55,6 +55,8 @@ jobs:
           ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/InteractionRulesCheck.gd
           ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/FullMilestoneCheck.gd
           ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/MultiRoleStressCheck.gd
+          # ADR-017 双 AI 同场:在场感知(互相看见)的纯夹具验收
+          ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/MutualPerceptionCheck.gd
           ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --scene res://scripts/diagnostics/MemoryNetworkCheck.tscn
           ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/GraphLayoutProbe.gd
           ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/GameWorldStageCheck.gd

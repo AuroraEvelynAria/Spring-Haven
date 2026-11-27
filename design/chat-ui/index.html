@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="amber" data-variant="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spring Haven · 聊天界面设计稿（合成数据）</title>
+<style>
+/* ============================================================
+   Spring Haven 聊天界面设计稿
+   - 主题 token 与 godot/scripts/autoload/ThemeManager.gd 的 THEMES 一一对应
+   - 字体直接引用游戏内 LXGW 文楷，保证观感一致
+   - 对话内容全部为合成数据，不含任何真实存档信息
+   ============================================================ */
+@font-face {
+  font-family: "LXGW";
+  src: url("../../godot/assets/fonts/LXGWWenKai-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  --ling: #F5A97F;   /* 小玲 */
+  --nai:  #B8A6D9;   /* 小奈 */
+  --fw: 1280px;      /* 当前预览宽度档 */
+}
+
+/* ---- 主题 token（对应 ThemeManager.THEMES） ---- */
+[data-theme="amber"] {
+  --bg: #1A120E; --primary: #F5A97F; --accent: #E8C97A;
+  --text: #EDE0D0; --secondary: #A09080;
+  --card: rgba(255,255,255,.055);  --card-border: rgba(255,255,255,.12);
+  --plate: rgba(237,224,208,.05);  --plate-border: transparent;
+  --glass: rgba(26,18,14,.72);
+  --glow: color-mix(in srgb, var(--primary) 13%, transparent);
+}
+[data-theme="haru_night"] {
+  --bg: #171521; --primary: #E8935C; --accent: #D9B36A;
+  --text: #EAE4D8; --secondary: #B5AA9A;
+  --card: rgba(255,255,255,.055);  --card-border: rgba(255,255,255,.12);
+  --plate: rgba(234,228,216,.05);  --plate-border: transparent;
+  --glass: rgba(23,21,33,.72);
+  --glow: color-mix(in srgb, var(--primary) 13%, transparent);
+}
+[data-theme="graphite"] {
+  --bg: #F8F6F3; --primary: #E8743C; --accent: #2D2A24;
+  --text: #1A1715; --secondary: #5A5550;
+  --card: rgba(26,23,21,.045);     --card-border: rgba(26,23,21,.14);
+  --plate: rgba(26,23,21,.04);     --plate-border: transparent;
+  --glass: rgba(248,246,243,.78);
+  --glow: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+[data-theme="haru"] {
+  --bg: #F6F1E7; --primary: #C96B2E; --accent: #9E4E1B;
+  --text: #33291F; --secondary: #6B5D4C;
+  --card: rgba(51,41,31,.045);     --card-border: rgba(51,41,31,.14);
+  --plate: rgba(51,41,31,.04);     --plate-border: transparent;
+  --glass: rgba(246,241,231,.78);
+  --glow: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: "LXGW", "KaiTi", "STKaiti", serif;
+  background: color-mix(in srgb, var(--bg) 88%, #000 4%);
+  color: var(--text);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---- 设计稿工具条（不属于游戏 UI） ---- */
+.designbar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--card-border);
+  background: color-mix(in srgb, var(--bg) 86%, var(--text) 3%);
+  font-size: 13px;
+}
+.designbar .title { font-weight: bold; letter-spacing: .04em; }
+.designbar .title small { font-weight: normal; color: var(--secondary); margin-left: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; }
+.seg button {
+  font-family: inherit; font-size: 12.5px; color: var(--secondary);
+  background: transparent; border: none; padding: 6px 13px; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--card-border); }
+.seg button.on { background: color-mix(in srgb, var(--primary) 20%, transparent); color: var(--text); }
+.designbar select {
+  font-family: inherit; font-size: 12.5px; color: var(--text);
+  background: var(--card); border: 1px solid var(--card-border); border-radius: 8px; padding: 5px 8px;
+}
+.designbar .note { margin-left: auto; color: var(--secondary); font-size: 11.5px; }
+
+/* ---- 预览舞台 ---- */
+.stage { flex: 1 1 auto; display: flex; overflow: hidden; position: relative; }
+.frame {
+  margin: auto;
+  width: var(--fw); height: 720px; flex: 0 0 auto;
+  border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--card-border);
+  display: flex; flex-direction: column;
+  background:
+    radial-gradient(58% 46% at 74% 12%, var(--glow), transparent 72%),
+    radial-gradient(70% 55% at 12% 96%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
+    var(--bg);
+  box-shadow: 0 18px 60px rgba(0,0,0,.35);
+}
+
+/* ---- 顶部状态条 ---- */
+.strip-top {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 22px 9px;
+  font-size: 13px;
+}
+.strip-top .who { color: var(--role, var(--primary)); }
+.strip-top .sub, .strip-top .day { color: var(--secondary); font-size: 12px; }
+.strip-top .spacer { flex: 1; }
+
+/* ---- 消息流 ---- */
+.chat {
+  flex: 1 1 auto; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 10px 26px 14px;
+  scrollbar-width: thin; scrollbar-color: var(--card-border) transparent;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 26px);
+}
+.chat::-webkit-scrollbar { width: 8px; }
+.chat::-webkit-scrollbar-thumb { background: var(--card-border); border-radius: 4px; }
+
+[data-role="ling"] { --role: var(--ling); }
+[data-role="nai"]  { --role: var(--nai); }
+
+.daysep {
+  align-self: center; font-size: 11.5px; color: var(--secondary);
+  letter-spacing: .12em; padding: 2px 0;
+}
+.sys {
+  align-self: center; text-align: center;
+  font-size: 12px; color: color-mix(in srgb, var(--secondary) 70%, transparent);
+  padding: 3px 0;
+}
+.msg { display: flex; gap: 10px; }
+.msg .stack { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.msg .meta { font-size: 11px; color: var(--secondary); }
+.msg .meta .name { color: var(--role, var(--text)); }
+.msg .bubble { min-width: 0; word-break: break-word; }
+
+/* ===== 变体 A：胶囊气泡 · 现状精修（对应当前 dashboard 的渲染，修层级与呼吸感） ===== */
+[data-variant="a"] .msg.ai,
+[data-variant="a"] .msg.user { align-self: stretch; }
+[data-variant="a"] .msg .avatar { display: none; }
+[data-variant="a"] .msg.ai { gap: 0; }
+[data-variant="a"] .msg.ai .stack { width: 100%; }
+[data-variant="a"] .msg.ai .meta { font-size: 15px; color: var(--role); display: flex; align-items: center; gap: 7px; }
+[data-variant="a"] .msg.ai .meta::before { content: "●"; font-size: 9px; color: color-mix(in srgb, var(--role) 90%, transparent); }
+[data-variant="a"] .msg.ai .meta .to { color: var(--role); }
+[data-variant="a"] .msg.ai .bubble {
+  display: flex; gap: 11px; align-items: stretch;
+  background: var(--plate); border: 1px solid var(--plate-border); border-radius: 10px;
+  padding: 10px 12px;
+}
+[data-variant="a"] .msg.ai .rule { flex: 0 0 3px; border-radius: 2px; background: color-mix(in srgb, var(--role) 55%, transparent); }
+[data-variant="a"] .msg.ai .body { font-size: 17px; line-height: 1.75; color: color-mix(in srgb, var(--text) 95%, transparent); }
+[data-variant="a"] .msg.user { justify-content: flex-end; }
+[data-variant="a"] .msg.user .meta { text-align: right; }
+[data-variant="a"] .msg.user .bubble {
+  align-self: flex-end; max-width: 72%;
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  border-radius: 14px; padding: 9px 13px;
+  font-size: 14px; line-height: 1.6; color: color-mix(in srgb, var(--text) 95%, transparent);
+}
+[data-variant="a"] .msg.user .delivery { text-align: right; font-size: 10px; color: var(--secondary); }
+
+/* ===== 变体 B：信纸流 · 视觉小说（无气泡散文，阅读优先） ===== */
+[data-variant="b"] .chat > * { width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }
+[data-variant="b"] .chat { gap: 16px; }
+[data-variant="b"] .msg.ai { gap: 0; }
+[data-variant="b"] .msg.ai .stack { width: 100%; }
+[data-variant="b"] .msg .avatar { display: none; }
+[data-variant="b"] .msg.ai .meta { font-size: 13px; color: var(--role); display: flex; align-items: baseline; gap: 8px; }
+[data-variant="b"] .msg.ai .meta::before { content: "❋"; font-size: 11px; }
+[data-variant="b"] .msg.ai .meta .to { color: var(--role); opacity: .85; }
+[data-variant="b"] .msg.ai .bubble { background: none; border: none; padding: 0; }
+[data-variant="b"] .msg.ai .rule { display: none; }
+[data-variant="b"] .msg.ai .body {
+  font-size: 17px; line-height: 2.05; letter-spacing: .02em;
+  color: color-mix(in srgb, var(--text) 96%, transparent);
+}
+[data-variant="b"] .msg.user { justify-content: flex-end; }
+[data-variant="b"] .msg.user .meta { text-align: right; }
+[data-variant="b"] .msg.user .bubble {
+  align-self: flex-end; max-width: 78%;
+  background: none; border-radius: 0; padding: 0;
+  font-size: 15px; line-height: 1.7;
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+}
+[data-variant="b"] .msg.user .bubble::before { content: "「"; color: color-mix(in srgb, var(--primary) 75%, transparent); }
+[data-variant="b"] .msg.user .bubble::after  { content: "」"; color: color-mix(in srgb, var(--primary) 75%, transparent); }
+[data-variant="b"] .msg.user .delivery { text-align: right; font-size: 10px; color: var(--secondary); }
+[data-variant="b"] .input-panel {
+  background: transparent; border: none; border-top: 1px solid var(--card-border);
+  backdrop-filter: none; border-radius: 0; margin-left: 26px; margin-right: 26px;
+}
+[data-variant="b"] .typing .bubble { background: none !important; border: none; }
+
+/* ===== 变体 C：旧版复兴（备份工程的双侧气泡 + 头像，当年截图的样子） ===== */
+[data-variant="c"] .msg.ai { max-width: 78%; }
+[data-variant="c"] .msg.user { justify-content: flex-end; max-width: 78%; align-self: flex-end; }
+[data-variant="c"] .msg .avatar {
+  flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--card); border: 1px solid var(--card-border);
+  display: flex; align-items: center; justify-content: center; font-size: 17px;
+  margin-top: 20px;
+}
+[data-variant="c"] .msg.user .avatar { display: none; }
+[data-variant="c"] .msg.ai .meta { font-size: 12px; }
+[data-variant="c"] .msg.ai .meta .to { color: var(--role); }
+[data-variant="c"] .msg.ai .bubble {
+  background: color-mix(in srgb, var(--role) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: 14px; padding: 10px 12px;
+}
+[data-variant="c"] .msg.ai .rule { display: none; }
+[data-variant="c"] .msg.ai .body { font-size: 14px; line-height: 1.65; color: color-mix(in srgb, var(--text) 95%, transparent); }
+[data-variant="c"] .msg.user .meta { text-align: right; }
+[data-variant="c"] .msg.user .bubble {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: 14px; padding: 9px 12px;
+  font-size: 14px; line-height: 1.6; color: color-mix(in srgb, var(--text) 95%, transparent);
+}
+[data-variant="c"] .msg.user .delivery { text-align: right; font-size: 10px; color: var(--secondary); }
+
+/* ---- 打字指示 ---- */
+.typing { display: none; }
+.typing.show { display: flex; gap: 10px; }
+.typing .bubble {
+  display: inline-flex; gap: 5px; align-items: center;
+  background: var(--plate); border: 1px solid var(--plate-border);
+  border-radius: 12px; padding: 10px 13px;
+}
+.typing .bubble span {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--role, var(--secondary)); opacity: .4;
+  animation: blink 1.2s ease-in-out infinite;
+}
+.typing .bubble span:nth-child(2) { animation-delay: .18s; }
+.typing .bubble span:nth-child(3) { animation-delay: .36s; }
+@keyframes blink { 0%,100% { opacity: .25; } 45% { opacity: .95; } }
+
+/* ---- 输入区（对应 _build_input_area） ---- */
+.input-panel {
+  flex: 0 0 auto;
+  margin: 4px 18px 16px;
+  border-radius: 14px;
+  background: var(--glass); border: 1px solid var(--card-border);
+  backdrop-filter: blur(10px);
+  padding: 10px 18px 12px;
+}
+.strip-think {
+  height: 3px; border-radius: 2px; margin-bottom: 7px; opacity: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 85%, transparent), transparent);
+  background-size: 42% 100%; background-repeat: no-repeat;
+}
+body.thinking .strip-think { opacity: 1; animation: slide 1.1s linear infinite; }
+@keyframes slide { from { background-position: -42% 0; } to { background-position: 142% 0; } }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.actions button {
+  font-family: inherit; font-size: 14px; height: 38px; min-width: 86px;
+  color: var(--text); cursor: pointer;
+  background: var(--card); border: 1px solid var(--card-border); border-radius: 16px;
+  transition: background .15s, border-color .15s;
+}
+.actions button:hover { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.inputrow { display: flex; gap: 10px; }
+.inputrow input {
+  flex: 1; height: 42px; border-radius: 21px;
+  font-family: inherit; font-size: 15px; color: var(--text);
+  background: var(--card); border: 1px solid var(--card-border);
+  padding: 0 16px; outline: none;
+}
+.inputrow input::placeholder { color: color-mix(in srgb, var(--secondary) 90%, transparent); }
+.inputrow input:focus { border-color: color-mix(in srgb, var(--primary) 65%, transparent); background: color-mix(in srgb, var(--primary) 6%, var(--card)); }
+.inputrow .mic {
+  width: 46px; height: 42px; border-radius: 12px; font-size: 17px;
+  color: var(--text); background: var(--card); border: 1px solid var(--card-border); cursor: pointer;
+}
+.inputrow .mic.listening { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+.inputrow .send {
+  min-width: 112px; height: 42px; border-radius: 16px; border: none; cursor: pointer;
+  font-family: inherit; font-size: 15px; color: #fff;
+  background: color-mix(in srgb, var(--primary) 88%, transparent);
+}
+.inputrow .send:hover { background: var(--primary); }
+.inputrow .send:disabled { opacity: .55; cursor: default; }
+.hintrow { display: flex; justify-content: space-between; gap: 8px; margin-top: 7px; font-size: 10.5px; color: color-mix(in srgb, var(--text) 72%, transparent); }
+.hintrow .voice { color: var(--secondary); }
+</style>
+</head>
+<body>
+
+<header class="designbar">
+  <span class="title">Spring Haven · 聊天界面设计稿<small>合成数据，与存档无关</small></span>
+  <span class="seg" id="variants">
+    <button data-v="a" class="on">A · 胶囊气泡（现状精修）</button>
+    <button data-v="b">B · 信纸流（视觉小说）</button>
+    <button data-v="c">C · 旧版复兴（双侧气泡）</button>
+  </span>
+  <select id="themes" title="主题">
+    <option value="amber">amber · 暖琥珀（当前默认）</option>
+    <option value="haru_night">haru_night · 夜话</option>
+    <option value="graphite">graphite · 石墨（浅色）</option>
+    <option value="haru">haru · 明昼奶油木（浅色）</option>
+  </select>
+  <span class="seg" id="widths">
+    <button data-w="1280" class="on">1280</button>
+    <button data-w="1024">1024</button>
+    <button data-w="720">720</button>
+    <button data-w="460">460</button>
+  </span>
+  <span class="note">可直接输入发送 · 动作按钮可点 · 主题与宽度即时切换</span>
+</header>
+
+<div class="stage" id="stage">
+  <div class="frame" id="frame">
+
+    <div class="strip-top">
+      <span class="who" data-role="ling">🐾 小玲</span>
+      <span class="sub">猫娘 · ☀️ 暖洋洋</span>
+      <span class="spacer"></span>
+      <span class="day">第 12 天 · 清晨</span>
+    </div>
+
+    <div class="chat" id="chat">
+      <div class="daysep">— 第 12 天 · 清晨 —</div>
+
+      <div class="msg ai" data-role="ling">
+        <div class="avatar">🐾</div>
+        <div class="stack">
+          <div class="meta"><span class="name">小玲</span><span class="to"></span></div>
+          <div class="bubble"><span class="rule"></span><span class="body">主人早呀☀️ 今天阳光晒得尾巴暖暖的，我把窗台最好的位置占好了。</span></div>
+        </div>
+      </div>
+
+      <div class="msg user">
+        <div class="stack">
+          <div class="meta">主人 → 小玲</div>
+          <div class="bubble">早。给我留一半。</div>
+          <div class="delivery"></div>
+        </div>
+      </div>
+
+      <div class="msg ai" data-role="ling">
+        <div class="avatar">🐾</div>
+        <div class="stack">
+          <div class="meta"><span class="name">小玲</span><span class="to"></span></div>
+          <div class="bubble"><span class="rule"></span><span class="body">唔……那要收租金的哦，一杯蜂蜜水，立刻，马上。🐾</span></div>
+        </div>
+      </div>
+
+      <div class="sys">✦ 🍪 你喂了小玲一块小饼干 ✦</div>
+
+      <div class="msg ai" data-role="ling">
+        <div class="avatar">🐾</div>
+        <div class="stack">
+          <div class="meta"><span class="name">小玲</span><span class="to"></span></div>
+          <div class="bubble"><span class="rule"></span><span class="body">咀嚼咀嚼……嗯！甜度合格！租金两清，主人可以入座了。</span></div>
+        </div>
+      </div>
+
+      <div class="daysep">— 第 12 天 · 午后 —</div>
+
+      <div class="msg ai" data-role="nai">
+        <div class="avatar">🐇</div>
+        <div class="stack">
+          <div class="meta"><span class="name">小奈</span><span class="to"></span></div>
+          <div class="bubble"><span class="rule"></span><span class="body">主人，投诉。小玲垄断了整个窗台，我建议按兔耳长度分配日照。</span></div>
+        </div>
+      </div>
+
+      <div class="msg ai" data-role="ling">
+        <div class="avatar">🐾</div>
+        <div class="stack">
+          <div class="meta"><span class="name">小玲</span><span class="to"> → 小奈</span></div>
+          <div class="bubble"><span class="rule"></span><span class="body">先、先到先得是庭院基本法！</span></div>
+        </div>
+      </div>
+
+      <div class="msg user">
+        <div class="stack">
+          <div class="meta">主人 → 小玲</div>
+          <div class="bubble">一人一半。我去泡蜂蜜水，谁吵架谁没有。</div>
+          <div class="delivery"></div>
+        </div>
+      </div>
+
+      <div class="msg ai" data-role="nai">
+        <div class="avatar">🐇</div>
+        <div class="stack">
+          <div class="meta"><span class="name">小奈</span><span class="to"></span></div>
+          <div class="bubble"><span class="rule"></span><span class="body">成交。谢谢主人主持公道。🐇</span></div>
+        </div>
+      </div>
+
+      <div class="sys">✦ 小玲 的心情变好了（☀️ 暖洋洋 → 😺 打起了呼噜）✦</div>
+
+      <div class="typing" id="typing" data-role="ling">
+        <div class="avatar">🐾</div>
+        <div class="bubble"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+
+    <div class="input-panel">
+      <div class="strip-think"></div>
+      <div class="actions" id="actions">
+        <button data-act="hug">🤗 拥抱</button>
+        <button data-act="kiss">💋 亲吻</button>
+        <button data-act="eat">🍗 喂食</button>
+        <button data-act="drink">💧 喂水</button>
+        <button data-act="sleep">🛏️ 休息</button>
+      </div>
+      <div class="inputrow">
+        <input id="chatinput" type="text" placeholder="对小玲说点什么..." autocomplete="off">
+        <button class="mic" id="mic" title="语音输入（模拟）">🎙️</button>
+        <button class="send" id="send">发送</button>
+      </div>
+      <div class="hintrow">
+        <span id="recipient">正在和 小玲 说话 · 点头像可切换回复对象</span>
+        <span class="voice" id="voicestatus"></span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+"use strict";
+var chat = document.getElementById("chat");
+var typing = document.getElementById("typing");
+var input = document.getElementById("chatinput");
+var sendBtn = document.getElementById("send");
+var stage = document.getElementById("stage");
+var frame = document.getElementById("frame");
+
+function scrollBottom() { chat.scrollTop = chat.scrollHeight; }
+
+/* ---- 工具条切换 ---- */
+document.getElementById("variants").addEventListener("click", function (e) {
+  var v = e.target && e.target.dataset && e.target.dataset.v;
+  if (!v) return;
+  document.documentElement.dataset.variant = v;
+  Array.prototype.forEach.call(e.currentTarget.children, function (b) { b.classList.toggle("on", b === e.target); });
+});
+document.getElementById("themes").addEventListener("change", function (e) {
+  document.documentElement.dataset.theme = e.target.value;
+});
+document.getElementById("widths").addEventListener("click", function (e) {
+  var w = e.target && e.target.dataset && e.target.dataset.w;
+  if (!w) return;
+  document.documentElement.style.setProperty("--fw", w + "px");
+  Array.prototype.forEach.call(e.currentTarget.children, function (b) { b.classList.toggle("on", b === e.target); });
+  fit();
+});
+function fit() {
+  var fw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fw")) || 1280;
+  var s = Math.min(1, (stage.clientWidth - 44) / fw, (stage.clientHeight - 44) / 720);
+  frame.style.transform = "scale(" + s + ")";
+}
+window.addEventListener("resize", fit);
+fit();
+
+/* 与游戏一致：进入时永远停在最新一条消息 */
+scrollBottom();
+window.addEventListener("load", scrollBottom);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(scrollBottom);
+
+/* ---- 消息构造（与 Godot _add_message 的结构一一对应） ---- */
+function aiMessage(roleId, roleName, targetName, text, withTypewriter) {
+  var el = document.createElement("div");
+  el.className = "msg ai";
+  el.dataset.role = roleId;
+  el.innerHTML = '<div class="avatar">' + (roleId === "ling" ? "🐾" : "🐇") + "</div>" +
+    '<div class="stack"><div class="meta"><span class="name">' + roleName + "</span>" +
+    '<span class="to">' + (targetName ? " → " + targetName : "") + "</span></div>" +
+    '<div class="bubble"><span class="rule"></span><span class="body"></span></div></div>';
+  var body = el.querySelector(".body");
+  chat.insertBefore(el, typing);
+  if (withTypewriter) typeInto(body, text); else body.textContent = text;
+  scrollBottom();
+  return el;
+}
+function userMessage(text) {
+  var el = document.createElement("div");
+  el.className = "msg user";
+  el.innerHTML = '<div class="stack"><div class="meta">主人 → 小玲</div>' +
+    '<div class="bubble"></div><div class="delivery"></div></div>';
+  el.querySelector(".bubble").textContent = text;
+  chat.insertBefore(el, typing);
+  scrollBottom();
+  return el;
+}
+function sysLine(text) {
+  var el = document.createElement("div");
+  el.className = "sys";
+  el.textContent = "✦ " + text + " ✦";
+  chat.insertBefore(el, typing);
+  scrollBottom();
+}
+function typeInto(el, text) {
+  var i = 0;
+  var timer = setInterval(function () {
+    i += 1;
+    el.textContent = text.slice(0, i);
+    scrollBottom();
+    if (i >= text.length) clearInterval(timer);
+  }, 26);
+}
+
+/* ---- 假发送流：发送中 → 打字 → 回复（对应真实 delivery/typewriter 行为） ---- */
+var replies = [
+  "嗯哼，主人说得对——大部分时候。",
+  "蜂蜜水要两勺蜂蜜！我记得的。🍯",
+  "小奈说晚上想吃胡萝卜炖汤，我先记在心里了。",
+  "今天的心织里又多了一段和主人的记忆，感觉真好。"
+];
+var replyIdx = 0;
+function deliver(el) {
+  var d = el.querySelector(".delivery");
+  d.textContent = "发送中…";
+  setTimeout(function () { d.textContent = "✓ 已送达"; }, 600);
+}
+function fakeReply() {
+  document.body.classList.add("thinking");
+  sendBtn.disabled = true; sendBtn.textContent = "回复中…";
+  setTimeout(function () {
+    typing.classList.add("show"); typing.dataset.role = "ling";
+    typing.querySelector(".avatar").textContent = "🐾";
+    scrollBottom();
+  }, 500);
+  setTimeout(function () {
+    typing.classList.remove("show");
+    document.body.classList.remove("thinking");
+    sendBtn.disabled = false; sendBtn.textContent = "发送";
+    aiMessage("ling", "小玲", "", replies[replyIdx++ % replies.length], true);
+  }, 1600);
+}
+function doSend() {
+  var text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  deliver(userMessage(text));
+  fakeReply();
+}
+sendBtn.addEventListener("click", doSend);
+input.addEventListener("keydown", function (e) { if (e.key === "Enter") doSend(); });
+
+/* ---- 动作按钮（标签与 GameWorld.ACTION_BUTTON_LABELS 一致） ---- */
+var actionText = {
+  hug: "🤗 你轻轻抱住了小玲",
+  kiss: "💋 你在小玲额头上亲了一下",
+  eat: "🍪 你喂了小玲一块小饼干",
+  drink: "💧 你递给小玲一杯温水",
+  sleep: "🛏️ 你招呼小玲去休息"
+};
+var actionReplies = {
+  hug: "（耳朵一下子竖起来）……唔，突然袭击也要提前说的呀。",
+  kiss: "……！？主、主人突然这样，尾巴会打成结的啦。",
+  eat: "嚼嚼……谢谢主人，下午茶补齐了。",
+  drink: "咕嘟咕嘟……嗯，温水刚好，不烫也不凉。",
+  sleep: "再陪主人一会儿嘛……好吧好吧，眼睛确实在打架了。"
+};
+document.getElementById("actions").addEventListener("click", function (e) {
+  var act = e.target && e.target.dataset && e.target.dataset.act;
+  if (!act) return;
+  sysLine(actionText[act]);
+  document.body.classList.add("thinking");
+  sendBtn.disabled = true; sendBtn.textContent = "回复中…";
+  setTimeout(function () {
+    document.body.classList.remove("thinking");
+    sendBtn.disabled = false; sendBtn.textContent = "发送";
+    aiMessage("ling", "小玲", "", actionReplies[act], true);
+  }, 1300);
+});
+
+/* ---- 语音输入（模拟状态） ---- */
+var mic = document.getElementById("mic");
+var voiceStatus = document.getElementById("voicestatus");
+mic.addEventListener("click", function () {
+  var on = mic.classList.toggle("listening");
+  voiceStatus.textContent = on ? "🎙️ 正在聆听……（模拟）" : "";
+});
+</script>
+</body>
+</html>
