@@ -22,6 +22,8 @@ const MESSAGE_CHARACTER_LIMIT := 3000
 const NEAR_ANCHOR_DISTANCE_METERS := 1.6
 const NAVIGATION_TARGET_TOLERANCE_METERS := 0.8
 const NAVIGATION_PATH_END_TOLERANCE_METERS := 0.25
+## 聊天历史回放的说话人显示名。本地小字典,与 ExplorationWorld 各持一份,避免跨文件耦合。
+const ROLE_DISPLAY_NAMES := {"ling": "小玲", "nai": "小奈", "xixi": "汐汐"}
 
 @export var player_path: NodePath
 @export var ling_path: NodePath
@@ -459,9 +461,9 @@ func _build_recent_history() -> Array[Dictionary]:
 		var role_id := str(entry.get("role", ""))
 		var speaker := "主人"
 		if sender == "ai":
-			if role_id not in ["ling", "nai"]:
+			if not ROLE_DISPLAY_NAMES.has(role_id):
 				continue
-			speaker = "小玲" if role_id == "ling" else "小奈"
+			speaker = str(ROLE_DISPLAY_NAMES[role_id])
 		var history_entry := {
 			"sender": sender,
 			"speaker": speaker,
