@@ -856,16 +856,20 @@ func _scale_button(button: Button, scale_value: float) -> void:
 		return
 	button.pivot_offset = button.size / 2.0
 	_kill_button_tween(button)
-	# 悬停接管时暂停待机漂浮;离开时恢复,让按钮重新浮起来。
-	if scale_value != 1.0:
-		_set_button_float(button, false)
-	else:
-		_set_button_float(button, true)
+	# 两个方向都先暂停待机漂浮:进入分支不变;离开分支旧版是「先恢复漂浮
+	# 再回位」,漂浮一恢复就按自己的半山腰时钟立刻覆写悬停缩放——单帧弹掉
+	# 4.5%(MenuTwitchProbe 实测 SNAP dScale=0.0446),鼠标扫过按钮列时每颗
+	# 按钮都这样弹一下,就是"抽动"的真凶。回位 tween 走完才重新起跳。
+	_set_button_float(button, false)
 	var tween := create_tween()
 	tween.tween_property(
 		button, "scale", Vector2(scale_value, scale_value), 0.24
 	).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	button.set_meta(BUTTON_TWEEN_META, tween)
+	if scale_value == 1.0:
+		# 回位落定后从 1.0 重新起跳脉动;tween 若中途被杀(再次悬停),
+		# finished 不触发,浮动保持暂停——交给下一次退出接管。
+		tween.finished.connect(func(): _restart_button_float(button))
 
 
 func _set_button_float(button: Button, floating: bool) -> void:
@@ -877,6 +881,21 @@ func _set_button_float(button: Button, floating: bool) -> void:
 			float_tween.play()
 		else:
 			float_tween.pause()
+
+
+## 悬停回位落定后,从当前 scale(≈1.0)重新起跳待机脉动。
+## 不 resume 旧时钟——旧时钟停在半山腰,恢复瞬间会从 1.0 跳到半山腰值,
+## 制造第二级台阶;重开一个从 1.0 出发的新循环,手接得天衣无缝。
+func _restart_button_float(button: Button) -> void:
+	if not is_instance_valid(button) or not button.has_meta(BUTTON_FLOAT_META):
+		return
+	_kill_button_float(button)
+	var float_tween := create_tween().set_loops()
+	float_tween.tween_property(button, "scale", Vector2(1.012, 1.012), 1.9) \
+		.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	float_tween.tween_property(button, "scale", Vector2.ONE, 1.9) \
+		.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	button.set_meta(BUTTON_FLOAT_META, float_tween)
 
 
 ## 按压果冻感:快速压扁 → 弹性回正。压扁走快出,回正带轻微过冲。
