@@ -98,8 +98,10 @@ func _build_shell() -> void:
 	toolbar.add_child(filter_label)
 	_role_filter = OptionButton.new()
 	_role_filter.add_item("全部", 0)
-	_role_filter.add_item("小玲", 1)
-	_role_filter.add_item("小奈", 2)
+	# 角色筛选由 ROLE_NAMES 数据驱动生成——新增角色这里自动跟上
+	# (xixi 就是当初漏掉的那一项)。
+	for role_key in ROLE_NAMES:
+		_role_filter.add_item(str(ROLE_NAMES[role_key]))
 	_role_filter.custom_minimum_size = Vector2(110, 34)
 	_role_filter.item_selected.connect(func(_index: int): _refresh())
 	toolbar.add_child(_role_filter)
@@ -136,11 +138,12 @@ func _refresh() -> void:
 	_set_status("正在拉取生活时间线…")
 	_render_loading()
 	var role_id := ""
-	match _role_filter.selected:
-		1:
-			role_id = "ling"
-		2:
-			role_id = "nai"
+	if _role_filter.selected > 0:
+		# 0=全部;其余按 ROLE_NAMES 的键序(ling/nai/xixi)映射。
+		var role_keys := ROLE_NAMES.keys()
+		var picked := _role_filter.selected - 1
+		if picked >= 0 and picked < role_keys.size():
+			role_id = str(role_keys[picked])
 	var result: Dictionary = await CompanionCore.fetch_life_events(200, role_id)
 	_loading = false
 	if not bool(result.get("ok", false)):
