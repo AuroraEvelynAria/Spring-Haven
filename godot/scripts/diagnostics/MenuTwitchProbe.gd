@@ -1,21 +1,23 @@
 extends Node
 
-## 主菜单按钮「抽动」取证探针:采样按钮 scale/rect 的时间序列,
-## 用数据逮同属性双 tween 打架,不依赖截图与肉眼。
-## 三段式:①待机采样(规则脉动应平滑、rect 应纹丝不动)
-##        ②悬停进入采样 ③悬停退出采样(重点:恢复浮动与回位 tween 是否互殴)
+## 主菜单按钮「抽动」取证探针 v2(动效减法契约,2026-11-28):
+## 三段采样按钮 scale/布局 rect 的时间序列,用数据说话,不靠肉眼。
+##   ①待机:scale 必须恒 1.0(悬停零几何+待机脉动退役后的硬契约),
+##     布局 rect 纹丝不动;
+##   ②按压果冻:压扁→回正曲线平滑,单帧跳变超果冻速率判 SNAP;
+##   ③信号时间线:主题/存档/字号事件若在采样期触发,记入。
 ## 跑法(须带窗口,autoload 全载):
-##   Godot_v4.7-stable_win64_console.exe --path godot res://scripts/diagnostics/MenuTwitchProbe.tscn
+##   Godot_v4.7-stable_win64_console.exe --path godot --log-file <路径> res://scripts/diagnostics/MenuTwitchProbe.tscn
+## 坑备忘:①量 position 而非 global_position(scale 绕 pivot 会污染后者);
+## ②类型化变量接 get() 不能写 "or null";③grep 管道会缓冲到退出才吐。
 
 const MENU_SCENE := preload("res://scenes/MainMenu/MainMenu.tscn")
 const SETTLE_SECONDS := 2.8
 const IDLE_SECONDS := 3.0
-const HOVER_SECONDS := 0.4
-const EXIT_SECONDS := 1.6
-## 阈值口径:待机脉动理论速率 ≈0.0001/帧;悬停回位 0.24s 走 0.05 ≈0.004/帧。
-## 单帧跳变超过 0.006 只可能是 tween 抢写,不是任何一段合法曲线。
-const SNAP_SCALE_DELTA := 0.006
-const IDLE_SCALE_DELTA := 0.0025
+const PRESS_SECONDS := 1.0
+## 阈值口径:待机零几何=scale 恒 1.0,任何偏离都算违约;
+## 按压合法速率:1.0→0.95 走 0.07s ≈0.011/帧(60fps),单帧 >0.02 只可能是 tween 抢写。
+const PRESS_SNAP_DELTA := 0.02
 
 var _menu: Node
 var _buttons: Array[Button] = []
@@ -65,14 +67,12 @@ func _run() -> void:
 	print("MENU_TWITCH probe start buttons=", _buttons.size())
 	var idle := await _sample(IDLE_SECONDS)
 	_analyze_idle(idle)
-	# 取一枚次按钮(不是主按钮——主按钮还有 UIBREATH 参与,先验最纯粹的路径)。
+	# 取一枚次按钮验按压果冻(主按钮还有 UIBREATH 参与,先验最纯粹的路径)。
 	var target: Button = _buttons[_buttons.size() - 2] if _buttons.size() >= 2 else _buttons[0]
-	print("MENU_TWITCH hover target=", target.name)
-	_menu.call("_scale_button", target, 1.05)
-	var hover := await _sample(HOVER_SECONDS)
-	_menu.call("_scale_button", target, 1.0)
-	var exit_samples := await _sample(EXIT_SECONDS)
-	_analyze_exit(target, hover, exit_samples)
+	print("MENU_TWITCH press target=", target.name)
+	_menu.call("_press_bounce", target)
+	var press := await _sample(PRESS_SECONDS)
+	_analyze_press(target, press)
 	var event_line := "none" if _events.is_empty() else "|".join(_events)
 	print("MENU_TWITCH events=", event_line)
 	print("MENU_TWITCH_PROBE done")
@@ -101,42 +101,39 @@ func _sample(seconds: float) -> Array[Dictionary]:
 
 func _analyze_idle(records: Array[Dictionary]) -> void:
 	var anomalies := 0
-	for index in range(1, records.size()):
-		var prev: Dictionary = records[index - 1]
+	for index in range(records.size()):
 		var curr: Dictionary = records[index]
 		for button in _buttons:
 			var key := button.name
-			var delta_scale := absf(
-				float(curr["scale"][key]) - float(prev["scale"][key])
-			)
-			if delta_scale > IDLE_SCALE_DELTA:
+			# 动效减法契约:待机 scale 恒 1.0——任何呼吸/脉动残留都算违约。
+			if absf(float(curr["scale"][key]) - 1.0) > 0.0005:
 				anomalies += 1
 				print(
-					"MENU_TWITCH idle-snap ", key, " t=", curr["t"],
-					" dScale=", snappedf(delta_scale, 0.0001)
+					"MENU_TWITCH idle-scale ", key, " t=", curr["t"],
+					" scale=", curr["scale"][key], "(应为 1.0)"
 				)
-			var rect_prev: Array = prev["rect"][key]
-			var rect_curr: Array = curr["rect"][key]
-			for slot in 3:
-				if absf(float(rect_curr[slot]) - float(rect_prev[slot])) > 0.005:
-					anomalies += 1
-					print("MENU_TWITCH idle-rect ", key, " slot=", slot, " t=", curr["t"])
+			# 布局 rect 纹丝不动。
+			if index > 0:
+				var prev: Dictionary = records[index - 1]
+				var rect_prev: Array = prev["rect"][key]
+				var rect_curr: Array = curr["rect"][key]
+				for slot in 3:
+					if absf(float(rect_curr[slot]) - float(rect_prev[slot])) > 0.005:
+						anomalies += 1
+						print("MENU_TWITCH idle-rect ", key, " slot=", slot, " t=", curr["t"])
 	print("MENU_TWITCH idle frames=", records.size(), " anomalies=", anomalies)
 
 
-func _analyze_exit(target: Button, hover: Array[Dictionary], exit_samples: Array[Dictionary]) -> void:
+func _analyze_press(target: Button, records: Array[Dictionary]) -> void:
 	var key := target.name
 	var snaps := 0
-	var previous := 1.05
-	if not hover.is_empty():
-		previous = float(hover[hover.size() - 1]["scale"][key])
-	print("MENU_TWITCH exit curve(t:scale) 每4帧一点:")
+	var previous := 1.0
 	var line := ""
 	var count := 0
-	for frame in exit_samples:
+	for frame in records:
 		var value := float(frame["scale"][key])
 		var delta := absf(value - previous)
-		if delta > SNAP_SCALE_DELTA:
+		if delta > PRESS_SNAP_DELTA:
 			snaps += 1
 			print(
 				"MENU_TWITCH SNAP t=", frame["t"], " scale=", value,
@@ -146,5 +143,9 @@ func _analyze_exit(target: Button, hover: Array[Dictionary], exit_samples: Array
 		if count % 4 == 0:
 			line += "(%s:%s) " % [str(frame["t"]), str(frame["scale"][key])]
 		count += 1
-	print("MENU_TWITCH exit sampled=", line)
-	print("MENU_TWITCH exit snaps=", snaps, " 阈值=单帧 dScale>", SNAP_SCALE_DELTA)
+	var settled := absf(float(records[records.size() - 1]["scale"][key]) - 1.0) < 0.0005
+	print("MENU_TWITCH press curve=", line)
+	print(
+		"MENU_TWITCH press snaps=", snaps,
+		" settled=", settled, "(阈值单帧 dScale>", PRESS_SNAP_DELTA, ")"
+	)

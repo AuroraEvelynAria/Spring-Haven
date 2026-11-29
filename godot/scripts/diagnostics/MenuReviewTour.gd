@@ -40,16 +40,17 @@ func _run() -> void:
 	theme_mgr.call("apply_theme", "haru")
 	var main_menu: Node = load("res://scenes/MainMenu/MainMenu.tscn").instantiate()
 	get_tree().root.add_child(main_menu)
-	# 等入场动画完全落定 + 漂浮进入稳态
+	# 等入场动画完全落定
 	await get_tree().create_timer(3.0).timeout
 	_assert_structure(main_menu)
 	await _shot("01-haru-idle")
-	# 悬停主按钮的观感(与游戏内一致:主按钮 hover 档是 1.03)
+	# 悬停观感取证:动效减法后悬停零几何,直接挂与真实悬停同款的 hover
+	# stylebox(主档 TIER_MAIN=0)拍一张,再由换肤函数还原。
 	var start_button: Button = main_menu.get("_start_button")
-	main_menu.call("_scale_button", start_button, 1.03)
+	start_button.add_theme_stylebox_override("normal", main_menu.call("_menu_style", 0, true))
 	await get_tree().create_timer(0.3).timeout
 	await _shot("02-haru-hover-continue")
-	main_menu.call("_scale_button", start_button, 1.0)
+	main_menu.call("_refresh_button_skin", start_button, 0)
 	await get_tree().create_timer(0.3).timeout
 	# 设置面板打开态(外测者第二个高频界面)
 	var settings: Control = main_menu.get("_settings")
@@ -127,37 +128,41 @@ func _assert_structure(main_menu: Node) -> void:
 	_expect(journey_header != null and journey_header.text == "旅 程", "GroupLabel.journey", "旅程分组题")
 	var world_header: Label = main_menu.find_child("WorldGroupLabel", true, false)
 	_expect(world_header != null and world_header.text == "她 们 的 世 界", "GroupLabel.world", "她们的世界分组题")
-	# 六枚按钮:类型(鸭子判)、图标、文案(继续旅程的文案随存档动态,
-	# 「继续「旅程名」」与「开始你的旅程」两条合法路径都放行)
+	# 六枚按钮:纯文字 Button(动效减法 2026-11-28:图标全退场),
+	# 文案断言(继续旅程的文案随存档动态,两条合法路径都放行)
 	var start_button: Button = main_menu.get("_start_button")
-	_expect(start_button != null and start_button.has_method("set_icon"), "Button.StartButton", "主按钮存在且为 LineIconButton")
+	_expect(start_button != null and not start_button.has_method("set_icon"), "Button.StartButton", "主按钮存在且为纯文字 Button")
 	if start_button:
-		_expect(str(start_button.get("icon_id")) == "home", "Button.StartButton.icon", "主按钮 home 图标")
-		var start_text := str(start_button.get("button_label"))
+		var start_text := str(start_button.text)
 		var start_ok := start_text.begins_with("继续「") or start_text == "开始你的旅程"
 		print("MENU_REVIEW assert=Button.StartButton.text value=", start_text)
 		_expect(start_ok, "Button.StartButton.text", "主按钮文案(继续「旅程名」或开始你的旅程)")
-	var secondary_specs := [
-		{"name": "NewGameButton", "icon": "leaf", "text": "新旅程"},
-		{"name": "JourneyLibraryButton", "icon": "database", "text": "旅程档案"},
-		{"name": "LifeLabButton", "icon": "status", "text": "团子生活实验室"},
-		{"name": "CharacterStudioButton", "icon": "spark", "text": "角色工坊"},
-		{"name": "SettingsButton", "icon": "settings", "text": "设置"},
-	]
-	for spec in secondary_specs:
-		var button: Button = main_menu.find_child(str(spec["name"]), true, false) as Button
-		var is_line_button := button != null and button.has_method("set_icon")
-		_expect(is_line_button, "Button.%s.type" % spec["name"], "%s 是 LineIconButton" % spec["name"])
-		if is_line_button:
+		_expect(
+			start_button.find_children("*", "LineIcon", true, false).is_empty(),
+			"Button.StartButton.noicon",
+			"主按钮无图标",
+		)
+	var secondary_texts := {
+		"NewGameButton": "新旅程",
+		"JourneyLibraryButton": "旅程档案",
+		"LifeLabButton": "团子生活实验室",
+		"CharacterStudioButton": "角色工坊",
+		"SettingsButton": "设置",
+	}
+	for button_name in secondary_texts:
+		var button: Button = main_menu.find_child(str(button_name), true, false) as Button
+		var is_plain := button != null and not button.has_method("set_icon")
+		_expect(is_plain, "Button.%s.type" % button_name, "%s 是纯文字 Button" % button_name)
+		if is_plain:
 			_expect(
-				str(button.get("icon_id")) == str(spec["icon"]),
-				"Button.%s.icon" % spec["name"],
-				"%s 图标 %s" % [spec["name"], spec["icon"]],
+				str(button.text) == str(secondary_texts[button_name]),
+				"Button.%s.text" % button_name,
+				"%s 文案 %s" % [button_name, secondary_texts[button_name]],
 			)
 			_expect(
-				str(button.get("button_label")) == str(spec["text"]),
-				"Button.%s.text" % spec["name"],
-				"%s 文案 %s" % [spec["name"], spec["text"]],
+				button.find_children("*", "LineIcon", true, false).is_empty(),
+				"Button.%s.noicon" % button_name,
+				"%s 无图标" % button_name,
 			)
 	# 版本行:文案一字不动 + 右下角锚定
 	var version: Label = main_menu.get("_version")
