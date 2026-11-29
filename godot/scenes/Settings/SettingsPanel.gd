@@ -209,12 +209,6 @@ func _build_header(data: Dictionary) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	_content.add_child(header)
-	var title_icon := LineIcon.new()
-	title_icon.icon_id = "settings"
-	title_icon.icon_size = 20.0
-	title_icon.icon_stroke = 1.9
-	title_icon.tint = Color(data.primary)
-	header.add_child(title_icon)
 	var title := Label.new()
 	title.text = "设置"
 	title.add_theme_font_size_override("font_size", 20)
@@ -223,10 +217,13 @@ func _build_header(data: Dictionary) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	var close_button := LineIconButton.new()
-	close_button.set_icon("close")
+	var close_button := Button.new()
+	close_button.text = "✕"
 	close_button.tooltip_text = "关闭"
 	close_button.flat = true
+	close_button.add_theme_font_size_override("font_size", 16)
+	close_button.add_theme_color_override("font_color", Color(data.text, 0.78))
+	close_button.add_theme_color_override("font_hover_color", Color(data.primary))
 	close_button.pressed.connect(_request_close_panel)
 	header.add_child(close_button)
 
@@ -239,11 +236,8 @@ func _build_category_navigation(data: Dictionary) -> void:
 	for category_variant in SETTINGS_CATEGORIES:
 		var category: Dictionary = category_variant
 		var category_id := str(category.id)
-		var button := LineIconButton.new()
-		button.icon_only = false
-		button.icon_id = str(category.icon)
-		button.icon_size = 16.0
-		button.button_label = str(category.label)
+		var button := Button.new()
+		button.text = str(category.label)
 		button.toggle_mode = true
 		button.button_pressed = category_id == _settings_category
 		button.custom_minimum_size = Vector2(128, 38)
