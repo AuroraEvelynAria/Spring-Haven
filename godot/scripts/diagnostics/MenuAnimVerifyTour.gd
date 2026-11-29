@@ -10,6 +10,10 @@ func _ready() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	# UI 调谐器取证纪律:禁用覆盖应用与 F12(鸭子式,不依赖 autoload 标识符)
+	var _tuner := get_tree().root.get_node_or_null("UITuner")
+	if _tuner:
+		_tuner.set("suppress", true)
 	if DisplayServer.get_name() == "headless":
 		printerr("MENU_ANIM_VERIFY headless unsupported")
 		get_tree().quit(2)

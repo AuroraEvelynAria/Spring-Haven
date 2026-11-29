@@ -8,6 +8,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# UI 调谐器取证纪律:禁用覆盖应用与 F12。本脚 extends SceneTree
+	# (没有 get_tree()),直接走 root;鸭子式 set("suppress")。
+	var _tuner := root.get_node_or_null("UITuner")
+	if _tuner:
+		_tuner.set("suppress", true)
 	await process_frame
 	var main_menu := load("res://scenes/MainMenu/MainMenu.tscn") as PackedScene
 	_expect(main_menu != null, "主菜单场景无法加载")
