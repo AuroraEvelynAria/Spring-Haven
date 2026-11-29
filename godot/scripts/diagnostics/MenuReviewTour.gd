@@ -25,6 +25,10 @@ func _theme_mgr() -> Node:
 
 
 func _run() -> void:
+	# UI 调谐器取证纪律:禁用覆盖应用与 F12(鸭子式,--script 入口不可引用 autoload 标识符)
+	var _tuner := get_tree().root.get_node_or_null("UITuner")
+	if _tuner:
+		_tuner.set("suppress", true)
 	if DisplayServer.get_name() == "headless":
 		printerr("MENU_REVIEW headless unsupported")
 		get_tree().quit(2)

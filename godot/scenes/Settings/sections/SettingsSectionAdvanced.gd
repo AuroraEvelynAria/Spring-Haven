@@ -68,6 +68,7 @@ func _prepare() -> void:
 func build_advanced_page(parent: VBoxContainer, data: Dictionary, subcategory: String) -> void:
 	_active_page = "advanced"
 	_add_page_block(parent, subcategory == "reliability", func(): _build_core_reliability_section(parent, data))
+	_add_page_block(parent, subcategory == "reliability", func(): _build_ui_tuner_section(parent, data))
 	_add_page_block(parent, subcategory == "state", func(): _build_current_stats_editor(parent, data))
 	_add_page_block(parent, subcategory == "runtime", func(): _build_developer_runtime_section(parent, data, false))
 	_add_page_block(parent, subcategory == "interaction", func(): _build_developer_interaction_section(parent, data))
@@ -230,6 +231,30 @@ func _build_core_reliability_section(parent: VBoxContainer, data: Dictionary) ->
 	parent.add_child(_diagnostic_bundle_status)
 	_refresh_maintenance_status.call_deferred()
 	_refresh_storage_backups.call_deferred()
+
+## UI 调谐器(UITuner)入口:一行说明 + 启用开关。
+## 开关改动即存(不走草稿/脏状态):关掉只是 F12 失效,已保存的覆盖表仍在。
+func _build_ui_tuner_section(parent: VBoxContainer, data: Dictionary) -> void:
+	parent.add_child(KIT.section_label("UI 调试浮层", data))
+	var hint := Label.new()
+	hint.text = "按 F12 召唤/收起 UI 调谐器；编辑即时生效，保存后重启保留"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color(data.secondary, 0.94))
+	parent.add_child(hint)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var toggle := CheckButton.new()
+	toggle.text = "启用 UI 调谐器（F12）"
+	toggle.tooltip_text = "关闭后 F12 无效；已保存的界面覆盖仍会在重启后应用"
+	toggle.button_pressed = bool(Settings.settings.ui.get("tuner_enabled", true))
+	toggle.toggled.connect(func(on: bool) -> void:
+		Settings.settings.ui.tuner_enabled = on
+		Settings.save()
+	)
+	row.add_child(toggle)
+
 
 func _refresh_maintenance_status() -> void:
 	if not is_instance_valid(_maintenance_status_label):

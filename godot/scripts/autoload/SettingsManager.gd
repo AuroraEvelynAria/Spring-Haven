@@ -57,7 +57,8 @@ var settings: Dictionary = {
 		"language": "zh_CN",
 		"custom_bg": "#1A120E",
 		"custom_primary": "#F5A97F",
-		"custom_accent": "#E8C97A"
+		"custom_accent": "#E8C97A",
+		"tuner_enabled": true
 	},
 	"life_simulation": {
 		"enabled": true,

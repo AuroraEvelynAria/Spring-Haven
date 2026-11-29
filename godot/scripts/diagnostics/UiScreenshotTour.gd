@@ -20,6 +20,11 @@ func _ready() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	# UI 调谐器取证纪律:禁用覆盖应用与 F12。--script 跑法下 autoload
+	# 标识符不可引用,必须鸭子式 get_node_or_null + set。
+	var _tuner := get_tree().root.get_node_or_null("UITuner")
+	if _tuner:
+		_tuner.set("suppress", true)
 	if _is_headless():
 		printerr("UI_SCREENSHOT_TOUR headless 无渲染窗口,请用真窗口模式运行")
 		get_tree().quit(2)
