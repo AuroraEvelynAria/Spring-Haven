@@ -10,19 +10,17 @@ const WINDOW_CLIP_SHADER := preload("res://shaders/rounded_clip.gdshader")
 const WINDOW_ROOM_SCRIPT := preload("res://scenes/Exploration/GrayboxRoom.gd")
 const UIBREATH := preload("res://scripts/domain/UIBreath.gd")
 const BUTTON_TWEEN_META := "_menu_button_tween"
-const BUTTON_FLOAT_META := "_menu_button_float"
 
 ## 主菜单 v2「回家的门厅」:左右分栏——左卡是「家的窗」(GrayboxRoom 3D
-## 静景嵌 SubViewport),右列是标题与六枚 LineIconButton 入口。层级用
+## 静景嵌 SubViewport),右列是标题与六枚文字按钮入口。层级用
 ## 主按钮(实心)/次按钮(浅底)/设置(最弱)三档皮肤拉开,六入口等权的
 ## "应用启动器"观感退场。
 
 const TIER_MAIN := 0
 const TIER_SECONDARY := 1
 const TIER_QUIET := 2
-const BUTTON_HEIGHTS := {TIER_MAIN: 54.0, TIER_SECONDARY: 46.0, TIER_QUIET: 40.0}
 const BUTTON_FONT_SIZES := {TIER_MAIN: 17, TIER_SECONDARY: 16, TIER_QUIET: 14}
-const BUTTON_ICON_SIZES := {TIER_MAIN: 20.0, TIER_SECONDARY: 17.0, TIER_QUIET: 15.0}
+const BUTTON_HEIGHTS := {TIER_MAIN: 54.0, TIER_SECONDARY: 46.0, TIER_QUIET: 40.0}
 
 ## 三枚「在家」签:她们仨就在里面。小玲的签色跟主题 primary 动态走。
 const CHARACTER_NAMES := ["小玲", "小奈", "汐汐"]
@@ -48,12 +46,12 @@ var _group_headers: Array[Label] = []
 var _settings_divider: ColorRect
 var _title: Label
 var _subtitle: Label
-var _start_button: LineIconButton
-var _new_game_button: LineIconButton
-var _journey_library_button: LineIconButton
-var _life_lab_button: LineIconButton
-var _studio_button: LineIconButton
-var _settings_button: LineIconButton
+var _start_button: Button
+var _new_game_button: Button
+var _journey_library_button: Button
+var _life_lab_button: Button
+var _studio_button: Button
+var _settings_button: Button
 var _version: Label
 var _glow: ColorRect
 var _background: ColorRect
@@ -350,25 +348,25 @@ func _build_right_column() -> void:
 	_right_column.add_child(_subtitle)
 
 	_start_button = _add_menu_button(
-		_right_column, "StartButton", "开始你的旅程", "home", TIER_MAIN, _on_start_pressed
+		_right_column, "StartButton", "开始你的旅程", TIER_MAIN, _on_start_pressed
 	)
 	var journey_header := _make_group_header("JourneyGroupLabel", "旅程")
 	_right_column.add_child(journey_header)
 	_group_headers.append(journey_header)
 	_new_game_button = _add_menu_button(
-		_right_column, "NewGameButton", "新旅程", "leaf", TIER_SECONDARY, _on_new_game_pressed
+		_right_column, "NewGameButton", "新旅程", TIER_SECONDARY, _on_new_game_pressed
 	)
 	_journey_library_button = _add_menu_button(
-		_right_column, "JourneyLibraryButton", "旅程档案", "database", TIER_SECONDARY, _on_journey_library_pressed
+		_right_column, "JourneyLibraryButton", "旅程档案", TIER_SECONDARY, _on_journey_library_pressed
 	)
 	var world_header := _make_group_header("WorldGroupLabel", "她们的世界")
 	_right_column.add_child(world_header)
 	_group_headers.append(world_header)
 	_life_lab_button = _add_menu_button(
-		_right_column, "LifeLabButton", "团子生活实验室", "status", TIER_SECONDARY, _on_life_lab_pressed
+		_right_column, "LifeLabButton", "团子生活实验室", TIER_SECONDARY, _on_life_lab_pressed
 	)
 	_studio_button = _add_menu_button(
-		_right_column, "CharacterStudioButton", "角色工坊", "spark", TIER_SECONDARY, _on_studio_pressed
+		_right_column, "CharacterStudioButton", "角色工坊", TIER_SECONDARY, _on_studio_pressed
 	)
 	# 设置脱离「她们的世界」组的归属:组后留 26px 空档,中央走一条
 	# 1px hairline(主题色低透明),把「全局工具区」的语义钉死。
@@ -390,7 +388,7 @@ func _build_right_column() -> void:
 	_settings_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	settings_spacer.add_child(_settings_divider)
 	_settings_button = _add_menu_button(
-		_right_column, "SettingsButton", "设置", "settings", TIER_QUIET, _on_settings_pressed
+		_right_column, "SettingsButton", "设置", TIER_QUIET, _on_settings_pressed
 	)
 
 
@@ -464,14 +462,12 @@ func _build_petal_layer() -> void:
 
 
 func _add_menu_button(
-	parent: Node, button_name: String, label_text: String, icon_id: String, tier: int, handler: Callable
-) -> LineIconButton:
-	var button := LineIconButton.new()
+	parent: Node, button_name: String, label_text: String, tier: int, handler: Callable
+) -> Button:
+	var button := Button.new()
 	button.name = button_name
-	button.icon_only = false
-	button.icon_id = icon_id
-	button.button_label = label_text
-	button.icon_size = float(BUTTON_ICON_SIZES.get(tier, 17.0))
+	button.text = label_text
+	button.focus_mode = Control.FOCUS_ALL
 	button.custom_minimum_size = Vector2(0, float(BUTTON_HEIGHTS.get(tier, 46.0)))
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(button)
@@ -481,24 +477,20 @@ func _add_menu_button(
 	return button
 
 
-func _apply_button_skin(button: LineIconButton, tier: int) -> void:
+## 按钮皮肤与交互反馈。
+## 动效减法(2026-11-28,主人定调「抽动/廉价」):
+## ① 悬停零几何——不再缩放,只靠 hover 底色+描边提亮反馈;任何缩放都会
+##    动命中区,鼠标贴边扫过时 enter/exit 互相追逐,是"抽动"的全部物理基础。
+## ② 待机脉动退役——六颗按钮各自动,菜单永远在忙;生命感交给标题呼吸/
+##    辉光/落花/窗光,按钮安静待命。
+## ③ 图标全退场(主人判线图廉价)——纯文字按钮,箭头语义由文案自己讲。
+## 保留按压果冻:点按瞬间的触觉反馈,一次性、不自激。
+func _apply_button_skin(button: Button, tier: int) -> void:
 	_refresh_button_skin(button, tier)
-	# 悬停放大:主按钮 1.03(通栏宽,1.05 会把左缘顶到窗卡脸上),
-	# 其余按钮维持 1.05;按压果冻沿用既有 tween 体系。
-	var hover_scale := 1.03 if tier == TIER_MAIN else 1.05
-	button.mouse_entered.connect(func(): _scale_button(button, hover_scale))
-	button.mouse_exited.connect(func(): _scale_button(button, 1.0))
 	button.pressed.connect(func(): _press_bounce(button))
-	# 图标/文字同亮度钉子:LineIconButton 内部默认把图标染成 secondary
-	# (深色主题心形/星形几乎消失),后连接的回调把图标与文字钉在同一
-	# 色值上(连接顺序在内部回调之后,后到者生效)。
-	button.mouse_entered.connect(func(): _apply_button_state_colors(button, tier))
-	button.mouse_exited.connect(func(): _apply_button_state_colors(button, tier))
-	button.button_down.connect(func(): _apply_button_state_colors(button, tier))
-	button.button_up.connect(func(): _apply_button_state_colors(button, tier))
 
 
-func _refresh_button_skin(button: LineIconButton, tier: int) -> void:
+func _refresh_button_skin(button: Button, tier: int) -> void:
 	button.add_theme_stylebox_override("normal", _menu_style(tier, false))
 	button.add_theme_stylebox_override("hover", _menu_style(tier, true))
 	# 按压态:主按钮回落到次按钮 hover 造型(实心→浅底的按下去手感)。
@@ -512,55 +504,28 @@ func _refresh_button_skin(button: LineIconButton, tier: int) -> void:
 	disabled_style.border_color = Color(disabled_style.border_color, 0.35)
 	disabled_style.shadow_color = Color(disabled_style.shadow_color, disabled_style.shadow_color.a * 0.5)
 	button.add_theme_stylebox_override("disabled", disabled_style)
-	var label := _line_button_label(button)
-	if label == null:
-		return
-	label.add_theme_font_size_override("font_size", int(BUTTON_FONT_SIZES.get(tier, 16)))
-	_apply_button_state_colors(button, tier)
+	button.add_theme_font_size_override("font_size", int(BUTTON_FONT_SIZES.get(tier, 16)))
+	_apply_button_font_colors(button, tier)
 
 
-## 图标与文字同亮度:各档按钮的图标 tint 用与其 label 完全相同的色值。
-func _apply_button_state_colors(button: LineIconButton, tier: int) -> void:
-	if not is_instance_valid(button):
-		return
+## 文字色:主按钮沿用压暗/提亮对比度方案(含 hover/pressed/focus/disabled
+## 全套覆盖,防止跌回默认主题);其余档 data.text 全值,quiet 淡一档。
+func _apply_button_font_colors(button: Button, tier: int) -> void:
 	var data := ThemeMgr.get_current_theme_data()
-	var font_color := Color(str(data.text))
 	match tier:
 		TIER_MAIN:
-			# 主按钮:沿用既有的压暗/提亮对比度方案。
-			font_color = Color.WHITE if not bool(data.is_dark) else Color(str(data.bg))
+			var font_color := Color.WHITE if not bool(data.is_dark) else Color(str(data.bg))
+			button.add_theme_color_override("font_color", font_color)
+			button.add_theme_color_override("font_hover_color", font_color)
+			button.add_theme_color_override("font_pressed_color", font_color)
+			button.add_theme_color_override("font_focus_color", font_color)
+			button.add_theme_color_override("font_disabled_color", Color(font_color, 0.45))
 		TIER_QUIET:
-			font_color = Color(str(data.text), 0.78)
-	var label := _line_button_label(button)
-	if label:
-		label.add_theme_color_override("font_color", font_color)
-	var icon := _line_button_icon(button)
-	if icon:
-		icon.tint = font_color
-
-
-func _line_button_label(button: LineIconButton) -> Label:
-	for row in button.get_children():
-		if row is HBoxContainer:
-			for part in row.get_children():
-				if part is Label:
-					return part as Label
-	return null
-
-
-func _line_button_icon(button: LineIconButton) -> LineIcon:
-	for row in button.get_children():
-		if row is HBoxContainer:
-			for part in row.get_children():
-				if part is LineIcon:
-					return part as LineIcon
-	return null
-
-
-func _set_line_button_font_size(button: LineIconButton, font_size: int) -> void:
-	var label := _line_button_label(button)
-	if label:
-		label.add_theme_font_size_override("font_size", font_size)
+			button.add_theme_color_override("font_color", Color(str(data.text), 0.78))
+			button.add_theme_color_override("font_hover_color", Color(str(data.text)))
+		_:
+			button.add_theme_color_override("font_color", Color(str(data.text)))
+			button.add_theme_color_override("font_hover_color", Color(str(data.text)))
 
 
 func _menu_style(tier: int, hover: bool) -> StyleBoxFlat:
@@ -585,15 +550,16 @@ func _menu_style(tier: int, hover: bool) -> StyleBoxFlat:
 		style.shadow_color = Color(primary, 0.30 if light_theme else 0.45).darkened(0.2)
 		return style
 	if tier == TIER_QUIET:
-		# 设置:次按钮造型再淡一档,存在感最弱。
+		# 设置:次按钮造型再淡一档,存在感最弱;悬停靠描边提亮反馈。
 		style.bg_color = Color(primary, 0.10 if hover else 0.05)
-		style.border_color = Color(primary, 0.22)
+		style.border_color = Color(primary, 0.45 if hover else 0.22)
 		style.shadow_size = 2
 		style.shadow_color = Color(0, 0, 0, 0.03)
 	else:
-		# 对症①:次按钮对比度——底 primary@0.12、边 primary@0.40、文字全值。
+		# 次按钮:底 primary@0.12、边 primary@0.40、文字全值;悬停几何
+		# 已退役,反馈全押在底色 0.18 + 描边 0.70 的提亮上。
 		style.bg_color = Color(primary, 0.18 if hover else 0.12)
-		style.border_color = Color(primary, 0.40)
+		style.border_color = Color(primary, 0.70 if hover else 0.40)
 		style.shadow_size = 4
 		style.shadow_color = Color(0, 0, 0, 0.05)
 	style.content_margin_left = 20
@@ -753,14 +719,12 @@ func _animate_intro() -> void:
 	await get_tree().process_frame
 	_update_window_clip_size()
 	_position_glow()
-	# 重放入场(主题切换/回归主菜单)前先杀掉旧的浮动与缩放 tween,
+	# 重放入场(主题切换/回归主菜单)前先杀掉旧的缩放 tween,
 	# 防止两套动画叠乘;清理必须覆盖新结构(右列按钮 + 三签)。
-	var menu_buttons: Array[Button] = []
 	for stale in _right_column.get_children():
 		if stale is Button:
 			var stale_button := stale as Button
 			stale_button.scale = Vector2.ONE
-			_kill_button_float(stale_button)
 			_kill_button_tween(stale_button)
 	for tag in _home_tags:
 		tag.pivot_offset = tag.size / 2.0
@@ -787,8 +751,6 @@ func _animate_intro() -> void:
 			continue
 		var element := child as Control
 		var is_menu_button := element is Button
-		if is_menu_button:
-			menu_buttons.append(element)
 		element.pivot_offset = element.size / 2.0
 		element.modulate.a = 0.0
 		element.scale = Vector2(0.97, 0.97)
@@ -815,7 +777,7 @@ func _animate_intro() -> void:
 		var version_tween := create_tween()
 		version_tween.tween_interval(tag_delay + 0.32)
 		version_tween.tween_property(_version, "modulate:a", 1.0, 0.5).set_ease(Tween.EASE_OUT)
-	# 全部落位后:标题/主按钮亮度呼吸 + 按钮错相脉动 + 窗内暖灯呼吸。
+	# 全部落位后:标题/主按钮亮度呼吸 + 窗内暖灯呼吸(按钮几何静止)。
 	var settle := tag_delay + 0.1 * _home_tags.size() + 0.55
 	var breath_timer := create_tween()
 	breath_timer.tween_interval(settle)
@@ -824,78 +786,8 @@ func _animate_intro() -> void:
 			UIBREATH.breathe(_title, 0.05, 4.2)
 		if is_instance_valid(_start_button) and not _start_button.disabled:
 			UIBREATH.breathe(_start_button, 0.04, 2.8)
-		_start_button_float(menu_buttons)
 		_start_window_light_breath()
 	)
-
-
-## 待机"水面脉动":入场后每颗菜单按钮以错开相位做极轻缩放呼吸
-## (1.0↔1.012,绕中心)。不碰 position——按钮在 VBox 里,任何 position
-## 写入都会与容器布局打架;scale 绕 pivot_offset 转,零布局扰动。
-## 悬停/按压时由 _scale_button/_press_bounce 接管(同一 meta 互斥)。
-func _start_button_float(buttons: Array[Button]) -> void:
-	for index in buttons.size():
-		var button := buttons[index]
-		if not is_instance_valid(button):
-			continue
-		button.pivot_offset = button.size / 2.0
-		var float_tween := create_tween().set_loops()
-		float_tween.tween_property(button, "scale", Vector2(1.012, 1.012), 1.9) \
-			.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE) \
-			.set_delay(0.22 * index)
-		float_tween.tween_property(button, "scale", Vector2.ONE, 1.9) \
-			.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
-		button.set_meta(BUTTON_FLOAT_META, float_tween)
-
-
-func _scale_button(button: Button, scale_value: float) -> void:
-	# Control.scale 绕 pivot_offset 转,默认在左上角——不把支点同步到中心,
-	# hover 放大就往右下歪着长(按钮"歪掉了"的真凶)。size 在布局后才稳定,
-	# 所以每次动画前同步而不是只设一次。
-	if not is_instance_valid(button):
-		return
-	button.pivot_offset = button.size / 2.0
-	_kill_button_tween(button)
-	# 两个方向都先暂停待机漂浮:进入分支不变;离开分支旧版是「先恢复漂浮
-	# 再回位」,漂浮一恢复就按自己的半山腰时钟立刻覆写悬停缩放——单帧弹掉
-	# 4.5%(MenuTwitchProbe 实测 SNAP dScale=0.0446),鼠标扫过按钮列时每颗
-	# 按钮都这样弹一下,就是"抽动"的真凶。回位 tween 走完才重新起跳。
-	_set_button_float(button, false)
-	var tween := create_tween()
-	tween.tween_property(
-		button, "scale", Vector2(scale_value, scale_value), 0.24
-	).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	button.set_meta(BUTTON_TWEEN_META, tween)
-	if scale_value == 1.0:
-		# 回位落定后从 1.0 重新起跳脉动;tween 若中途被杀(再次悬停),
-		# finished 不触发,浮动保持暂停——交给下一次退出接管。
-		tween.finished.connect(func(): _restart_button_float(button))
-
-
-func _set_button_float(button: Button, floating: bool) -> void:
-	if not button.has_meta(BUTTON_FLOAT_META):
-		return
-	var float_tween: Tween = button.get_meta(BUTTON_FLOAT_META)
-	if float_tween is Tween and float_tween.is_valid():
-		if floating:
-			float_tween.play()
-		else:
-			float_tween.pause()
-
-
-## 悬停回位落定后,从当前 scale(≈1.0)重新起跳待机脉动。
-## 不 resume 旧时钟——旧时钟停在半山腰,恢复瞬间会从 1.0 跳到半山腰值,
-## 制造第二级台阶;重开一个从 1.0 出发的新循环,手接得天衣无缝。
-func _restart_button_float(button: Button) -> void:
-	if not is_instance_valid(button) or not button.has_meta(BUTTON_FLOAT_META):
-		return
-	_kill_button_float(button)
-	var float_tween := create_tween().set_loops()
-	float_tween.tween_property(button, "scale", Vector2(1.012, 1.012), 1.9) \
-		.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
-	float_tween.tween_property(button, "scale", Vector2.ONE, 1.9) \
-		.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
-	button.set_meta(BUTTON_FLOAT_META, float_tween)
 
 
 ## 按压果冻感:快速压扁 → 弹性回正。压扁走快出,回正带轻微过冲。
@@ -918,14 +810,6 @@ func _kill_button_tween(button: Button) -> void:
 		if old is Tween and old.is_valid():
 			old.kill()
 		button.remove_meta(BUTTON_TWEEN_META)
-
-
-func _kill_button_float(button: Button) -> void:
-	if button.has_meta(BUTTON_FLOAT_META):
-		var old_float: Tween = button.get_meta(BUTTON_FLOAT_META)
-		if old_float is Tween and old_float.is_valid():
-			old_float.kill()
-		button.remove_meta(BUTTON_FLOAT_META)
 
 
 func _position_glow() -> void:
@@ -1006,10 +890,10 @@ func _refresh_active_journey_hint() -> void:
 			var journey_name := str(slot.get("display_name", "当前旅程"))
 			if journey_name.is_empty():
 				journey_name = "当前旅程"
-			_start_button.button_label = "继续「%s」" % journey_name
+			_start_button.text = "继续「%s」" % journey_name
 			_start_button.tooltip_text = "继续：%s" % journey_name
 			return
-	_start_button.button_label = "开始你的旅程"
+	_start_button.text = "开始你的旅程"
 	_start_button.tooltip_text = "继续当前旅程"
 
 
@@ -1093,9 +977,9 @@ func _on_core_health_for_navigation(active: bool, _message: String) -> void:
 
 func _update_journey_navigation() -> void:
 	# Core 未就绪时只锁「继续旅程/新旅程」——点进去只会得到没有对话与
-	# 记忆的半成品;其余入口不依赖 Core,保持可用。LineIconButton 的子
-	# Label 没有 disabled 态,统一用 self_modulate 整体压暗(与入场 tween
-	# 的 modulate 互不相扰)。
+	# 记忆的半成品;其余入口不依赖 Core,保持可用。disabled 换肤已覆盖
+	# 圆角轮廓,再叠一层 self_modulate 压暗(与入场 tween 的 modulate
+	# 互不相扰)。
 	if _start_button:
 		_start_button.disabled = not _core_ready_for_journeys
 		_start_button.self_modulate.a = 0.55 if not _core_ready_for_journeys else 1.0
@@ -1162,17 +1046,17 @@ func _on_font_size_changed(size: int) -> void:
 	for header in _group_headers:
 		header.add_theme_font_size_override("font_size", maxi(10, size - 3))
 	if _start_button:
-		_set_line_button_font_size(_start_button, size + 2)
+		_start_button.add_theme_font_size_override("font_size", size + 2)
 	if _new_game_button:
-		_set_line_button_font_size(_new_game_button, size + 1)
+		_new_game_button.add_theme_font_size_override("font_size", size + 1)
 	if _journey_library_button:
-		_set_line_button_font_size(_journey_library_button, size + 1)
+		_journey_library_button.add_theme_font_size_override("font_size", size + 1)
 	if _life_lab_button:
-		_set_line_button_font_size(_life_lab_button, size + 1)
+		_life_lab_button.add_theme_font_size_override("font_size", size + 1)
 	if _studio_button:
-		_set_line_button_font_size(_studio_button, size + 1)
+		_studio_button.add_theme_font_size_override("font_size", size + 1)
 	if _settings_button:
-		_set_line_button_font_size(_settings_button, size)
+		_settings_button.add_theme_font_size_override("font_size", size)
 	if _version:
 		_version.add_theme_font_size_override("font_size", maxi(10, size - 3))
 	_position_glow()
