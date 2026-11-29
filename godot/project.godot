@@ -38,6 +38,7 @@ Photos="*res://scripts/autoload/PhotoAlbum.gd"
 Vision="*res://scripts/autoload/LMStudioVisionClient.gd"
 Multimodal="*res://scripts/autoload/MultimodalSessionService.gd"
 VoiceInput="*res://scripts/autoload/VoiceInputService.gd"
+UITuner="*res://scripts/autoload/UITuner.gd"
 
 [display]
 
