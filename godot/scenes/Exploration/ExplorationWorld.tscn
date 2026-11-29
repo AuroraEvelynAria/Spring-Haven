@@ -97,6 +97,18 @@ position = Vector3(-2.5, 0.05, 2.7)
 [node name="LingAgent3D" parent="." instance=ExtResource("4_ling")]
 position = Vector3(-1.1, 0.05, 2.6)
 
+[node name="NaiAgent3D" parent="." instance=ExtResource("4_ling")]
+position = Vector3(0.42, 0.05, 1.95)
+role_id = "nai"
+display_name = "小奈"
+visual_tint = Color(0.78, 0.86, 1, 1)
+
+[node name="XixiAgent3D" parent="." instance=ExtResource("4_ling")]
+position = Vector3(2.15, 0.05, 3.7)
+role_id = "xixi"
+display_name = "汐汐"
+visual_tint = Color(0.494, 0.784, 0.910, 1)
+
 [node name="ExplorationAIController" type="Node" parent="."]
 script = ExtResource("5_ai")
 player_path = NodePath("../Player3D")

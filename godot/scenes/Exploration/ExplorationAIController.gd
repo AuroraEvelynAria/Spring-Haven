@@ -22,9 +22,13 @@ const MESSAGE_CHARACTER_LIMIT := 3000
 const NEAR_ANCHOR_DISTANCE_METERS := 1.6
 const NAVIGATION_TARGET_TOLERANCE_METERS := 0.8
 const NAVIGATION_PATH_END_TOLERANCE_METERS := 0.25
+## 聊天历史回放的说话人显示名。本地小字典,与 ExplorationWorld 各持一份,避免跨文件耦合。
+const ROLE_DISPLAY_NAMES := {"ling": "小玲", "nai": "小奈", "xixi": "汐汐"}
 
 @export var player_path: NodePath
 @export var ling_path: NodePath
+## 同场感知节点(可选)。留空时向父场景要 get_agent_presence()。
+@export var presence_path: NodePath
 @export var dining_anchor_path: NodePath
 @export var sofa_anchor_path: NodePath
 
@@ -109,24 +113,100 @@ func build_scene_state() -> Dictionary:
 	return context.duplicate(true)
 
 
-## 读取角色眼部的窄视野语义射线。结果只包含物体语义和相对距离，绝不包含坐标。
+## 读取角色眼部的窄视野语义射线，并叠加同场角色感知（谁在看我、我在看谁）。
+## 结果只包含语义与相对距离，绝不包含坐标、朝向向量或截图。
 func build_perception_state() -> Dictionary:
 	var ling := _get_ling()
 	if not is_instance_valid(ling):
 		return {}
+	var snapshot: Dictionary = {}
 	var perception_ray := ling.get_node_or_null("VisualPivot/PerceptionRay3D")
-	if not is_instance_valid(perception_ray) or not perception_ray.has_method("scan"):
+	if is_instance_valid(perception_ray) and perception_ray.has_method("scan"):
+		var snapshot_variant = perception_ray.call("scan")
+		if snapshot_variant is Dictionary:
+			var candidate: Dictionary = snapshot_variant
+			if (
+				str(candidate.get("protocol", "")) == "spring_heaven.perception.v1"
+				and str(candidate.get("role_id", "")) == ROLE_ID
+			):
+				snapshot = candidate.duplicate(true)
+	var co_presence := _build_co_presence_state()
+	if snapshot.is_empty() and co_presence.is_empty():
 		return {}
-	var snapshot_variant = perception_ray.call("scan")
-	if not snapshot_variant is Dictionary:
-		return {}
-	var snapshot: Dictionary = snapshot_variant
-	if (
-		str(snapshot.get("protocol", "")) != "spring_heaven.perception.v1"
-		or str(snapshot.get("role_id", "")) != ROLE_ID
-	):
-		return {}
+	if snapshot.is_empty():
+		snapshot = {
+			"protocol": "spring_heaven.perception.v1",
+			"role_id": ROLE_ID,
+			"observed_at_unix": int(Time.get_unix_time_from_system()),
+			"observations": [],
+		}
+	if not co_presence.is_empty():
+		_merge_co_presence_state(snapshot, co_presence)
+	# 视觉通道:如果场景用视觉模型看过对方,把"她看到的那句话"并进感知
+	var visual_note := _build_visual_note_state()
+	if not visual_note.is_empty():
+		snapshot["recent_visual_note"] = visual_note
 	return snapshot.duplicate(true)
+
+
+func _build_visual_note_state() -> String:
+	var parent := get_parent()
+	if not is_instance_valid(parent) or not parent.has_method("get_agent_visual_note"):
+		return ""
+	var note = parent.call("get_agent_visual_note", ROLE_ID)
+	if not note is String:
+		return ""
+	return str(note).strip_edges().left(240)
+
+
+## 同场感知：房间里另一个 AI 本体此刻在不在小玲看得见的地方。
+func _build_co_presence_state() -> Dictionary:
+	var presence := _get_presence()
+	if not is_instance_valid(presence) or not presence.has_method("observe"):
+		return {}
+	var variant = presence.call("observe", ROLE_ID)
+	if not variant is Dictionary:
+		return {}
+	var snapshot: Dictionary = variant
+	if str(snapshot.get("protocol", "")) != "spring_heaven.perception.v1":
+		return {}
+	if str(snapshot.get("role_id", "")) != ROLE_ID:
+		return {}
+	return snapshot
+
+
+## 眼部射线和同场感知可能同时看见同一个角色：以同场感知为准（它多带朝向与互视），
+## 同时保留射线独有的物件观察，避免同一实体在上下文里出现两遍。
+func _merge_co_presence_state(snapshot: Dictionary, co_presence: Dictionary) -> void:
+	var agents: Array = co_presence.get("observations", [])
+	var agent_ids := {}
+	for item in agents:
+		if item is Dictionary:
+			agent_ids[str((item as Dictionary).get("entity_id", ""))] = true
+	var observations: Array = snapshot.get("observations", [])
+	var merged: Array = []
+	for item in observations:
+		if item is Dictionary and agent_ids.has(str((item as Dictionary).get("entity_id", ""))):
+			continue
+		merged.append(item)
+	merged.append_array(agents)
+	snapshot["observations"] = merged
+	snapshot["other_agents"] = agents.duplicate(true)
+	var mutual_roles: Array = co_presence.get("mutual_gaze_with", [])
+	snapshot["mutual_gaze_with"] = mutual_roles.duplicate()
+
+
+func _get_presence() -> Node:
+	if not presence_path.is_empty():
+		var configured := get_node_or_null(presence_path)
+		if is_instance_valid(configured):
+			return configured
+	var parent := get_parent()
+	if is_instance_valid(parent) and parent.has_method("get_agent_presence"):
+		var shared = parent.call("get_agent_presence")
+		if is_instance_valid(shared):
+			return shared
+	return null
 
 
 ## 发送玩家在探索场景中的文本。任一时刻只允许一个未完成请求。
@@ -381,9 +461,9 @@ func _build_recent_history() -> Array[Dictionary]:
 		var role_id := str(entry.get("role", ""))
 		var speaker := "主人"
 		if sender == "ai":
-			if role_id not in ["ling", "nai"]:
+			if not ROLE_DISPLAY_NAMES.has(role_id):
 				continue
-			speaker = "小玲" if role_id == "ling" else "小奈"
+			speaker = str(ROLE_DISPLAY_NAMES[role_id])
 		var history_entry := {
 			"sender": sender,
 			"speaker": speaker,
