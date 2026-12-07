@@ -16,7 +16,6 @@ const EXPRESSION_LABELS := {
 	"neutral": "平静", "happy": "开心", "worried": "担忧", "angry": "生气",
 	"shy": "害羞", "tired": "倦意", "thinking": "思考",
 }
-const ROLE_LABELS := {"ling": "小玲", "nai": "小奈"}
 const PREVIEW_SIZE := Vector2(620, 740)
 
 var _current_role := "ling"
@@ -118,12 +117,15 @@ func _build_side_panel() -> PanelContainer:
 
 	# 角色选择
 	content.add_child(_section_title("角色"))
-	var role_row := HBoxContainer.new()
-	role_row.add_theme_constant_override("separation", 8)
+	var role_row := HFlowContainer.new()
+	role_row.add_theme_constant_override("h_separation", 8)
+	role_row.add_theme_constant_override("v_separation", 8)
 	var role_group := ButtonGroup.new()
-	for role_id in ["ling", "nai"]:
+	for role_variant in Global.ROLES:
+		var role_id := str(role_variant)
+		var role_data: Dictionary = Global.ROLES[role_id]
 		var button := Button.new()
-		button.text = str(ROLE_LABELS.get(role_id, role_id))
+		button.text = str(role_data.get("name", role_id))
 		button.toggle_mode = true
 		button.button_group = role_group
 		button.custom_minimum_size = Vector2(128, 36)
@@ -218,7 +220,7 @@ func _build_preview_panel() -> PanelContainer:
 # ===== 行为 =====
 
 func _set_role(role_id: String) -> void:
-	if role_id not in ["ling", "nai"]:
+	if not Global.ROLES.has(role_id):
 		return
 	_current_role = role_id
 	for key in _role_buttons:
@@ -245,6 +247,8 @@ func _replace_rig() -> void:
 	_rig = live2d_rig if live2d_rig != null else PORTRAIT_RIG_SCENE.instantiate()
 	_rig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rig_holder.add_child(_rig)
+	# 普通立绘默认是小玲；两种后端都先绑定角色，再恢复工坊选择的表情。
+	_rig.call("set_role", _current_role)
 	_rig.call("set_expression", _current_expression)
 	_refresh_info()
 
