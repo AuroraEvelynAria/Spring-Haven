@@ -330,6 +330,31 @@ class ProviderSettingsStore:
                 extra_headers=dict(profile.get("extra_headers", {})),
             )
 
+    @classmethod
+    def draft_snapshot(
+        cls, current: CapabilitySnapshot, draft: dict[str, Any]
+    ) -> CapabilitySnapshot:
+        """Validate an unsaved diagnostic profile using the normal config rules."""
+        profile = cls._validated_profile(
+            current.capability,
+            base_url=draft.get("base_url", ""),
+            model=draft.get("model", ""),
+            enabled=True,
+            protocol=draft.get("protocol", current.protocol),
+            inherit_chat_key=False,
+            allow_insecure_http=draft.get("allow_insecure_http", False),
+            extra_headers=draft.get("extra_headers", current.extra_headers),
+        )
+        submitted_key = str(draft.get("api_key", "") or "").strip()
+        return CapabilitySnapshot(
+            capability=current.capability,
+            # Empty input retains the resolved key, matching saved settings.
+            api_key=(
+                cls._validate_key(submitted_key) if submitted_key else current.api_key
+            ),
+            **profile,
+        )
+
     def candidate_snapshots(self, capability: str) -> list[CapabilitySnapshot]:
         normalized = self._validate_capability(capability)
         with self._lock:

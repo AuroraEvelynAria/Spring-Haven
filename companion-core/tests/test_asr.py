@@ -52,6 +52,7 @@ class AsrProviderTests(unittest.IsolatedAsyncioTestCase):
         self.requests: list[dict[str, object]] = []
         upstream = web.Application()
         upstream.router.add_post("/v1/audio/transcriptions", self.openai_asr)
+        upstream.router.add_post("/draft/v1/audio/transcriptions", self.openai_asr)
         self.upstream = TestServer(upstream)
         await self.upstream.start_server()
         self.base_url = str(self.upstream.make_url("/")).rstrip("/")
@@ -77,7 +78,8 @@ class AsrProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def _multipart_fields(self, request: web.Request) -> dict[str, object]:
         fields: dict[str, object] = {
-            "authorization": request.headers.get("Authorization", "")
+            "path": request.path,
+            "authorization": request.headers.get("Authorization", ""),
         }
         reader = await request.multipart()
         while True:
@@ -116,6 +118,40 @@ class AsrProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request["authorization"], "Bearer sk-asr-test-not-a-real-key")
         self.assertEqual(request["mime_type"], "audio/wav")
         self.assertTrue(bytes(request["audio"]).startswith(b"RIFF"))
+
+    async def test_diagnose_draft_inherits_asr_protocol_without_changing_profile(self):
+        self.settings.update_profile(
+            "asr",
+            base_url=self.base_url + "/v1",
+            model="saved-asr-model",
+            api_key="sk-asr-saved-not-a-real-key",
+            persist=False,
+            enabled=True,
+            protocol="openai_transcriptions",
+            inherit_chat_key=False,
+        )
+        saved = self.settings.profile_snapshot("asr")
+        status = await self.provider.diagnose(
+            "asr",
+            {
+                "base_url": self.base_url + "/draft/v1",
+                "model": "draft-asr-model",
+                "api_key": "sk-asr-draft-not-a-real-key",
+            },
+        )
+        self.assertTrue(status["ok"])
+        self.assertEqual(status["protocol"], "openai_transcriptions")
+        self.assertEqual(status["model"], "draft-asr-model")
+        self.assertEqual(len(self.requests), 1)
+        request = self.requests[0]
+        self.assertEqual(request["path"], "/draft/v1/audio/transcriptions")
+        self.assertEqual(request["model"], "draft-asr-model")
+        self.assertEqual(
+            request["authorization"], "Bearer sk-asr-draft-not-a-real-key"
+        )
+        self.assertEqual(request["mime_type"], "audio/wav")
+        self.assertTrue(bytes(request["audio"]).startswith(b"RIFF"))
+        self.assertEqual(self.settings.profile_snapshot("asr"), saved)
 
     async def test_core_audio_endpoint_is_authenticated_and_returns_envelope(self):
         self.settings.update_profile(
