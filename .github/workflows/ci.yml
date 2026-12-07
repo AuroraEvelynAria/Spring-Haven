@@ -50,6 +50,8 @@ jobs:
         run: ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --import
       - name: Compile check all scripts
         run: ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://tools/compile_check.gd
+      - name: Check character studio role switching
+        run: ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/CharacterStudioCheck.gd
       - name: Logic diagnostics
         run: |
           ./Godot_v4.7-stable_linux.x86_64 --headless --path godot --script res://scripts/diagnostics/InteractionRulesCheck.gd

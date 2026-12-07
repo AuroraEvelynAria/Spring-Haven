@@ -91,11 +91,36 @@ class ChatProvider(Protocol):
     ) -> ProviderReply: ...
 
 
+class _DiagnosticSettings:
+    """Read-only draft profile with no saved fallback candidates."""
+
+    def __init__(
+        self,
+        delegate: ProviderSettingsStore | _DiagnosticSettings,
+        profile: CapabilitySnapshot,
+    ):
+        self._delegate = delegate
+        self._profile = profile
+
+    def profile_snapshot(self, capability: str) -> CapabilitySnapshot:
+        if capability == self._profile.capability:
+            return self._profile
+        return self._delegate.profile_snapshot(capability)
+
+    def candidate_snapshots(self, capability: str) -> list[CapabilitySnapshot]:
+        if capability == self._profile.capability:
+            return [self._profile]
+        return self._delegate.candidate_snapshots(capability)
+
+    def proxy_config(self) -> dict[str, str]:
+        return self._delegate.proxy_config()
+
+
 class OpenAICompatibleProvider:
     def __init__(
         self,
         config: CoreConfig,
-        settings: ProviderSettingsStore | None = None,
+        settings: ProviderSettingsStore | _DiagnosticSettings | None = None,
     ):
         self._config = config
         self.settings = settings or ProviderSettingsStore(
@@ -440,22 +465,16 @@ class OpenAICompatibleProvider:
                 raise ProviderError("draft provider settings must be a JSON object")
             draft_base_url = str(draft.get("base_url", "")).strip()
             draft_model = str(draft.get("model", "")).strip()
-            draft_api_key = str(draft.get("api_key", "")).strip()
             if not draft_base_url or not draft_model:
                 raise ProviderError("draft diagnosis requires base_url and model")
-            # 草稿密钥为空时回落到已存密钥——与 configure_provider 的
-            # "空值表示保留现有 Key"语义一致(本地 LM Studio 可无 Key)。
-            profile = CapabilitySnapshot(
-                capability=profile.capability,
-                base_url=draft_base_url,
-                model=draft_model,
-                api_key=draft_api_key or profile.api_key,
-                enabled=True,
-                protocol="openai_chat",
-                inherit_chat_key=False,
-                allow_insecure_http=bool(draft.get("allow_insecure_http", False)),
-                extra_headers={},
+            profile = ProviderSettingsStore.draft_snapshot(profile, draft)
+            # Run through the normal capability path with an isolated settings
+            # view, so every request uses the draft and cannot mutate live
+            # circuit/failover state or silently test a saved fallback instead.
+            diagnostic = OpenAICompatibleProvider(
+                self._config, _DiagnosticSettings(self.settings, profile)
             )
+            return await diagnostic.diagnose(normalized)
         if not profile.enabled:
             raise ProviderError(f"{normalized} provider is disabled")
         profile_host = (urlparse(profile.base_url).hostname or "").lower()

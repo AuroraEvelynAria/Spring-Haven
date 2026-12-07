@@ -36,6 +36,7 @@ class TtsProviderTests(unittest.IsolatedAsyncioTestCase):
         self.requests: list[dict[str, object]] = []
         upstream = web.Application()
         upstream.router.add_post("/v1/audio/speech", self.openai_tts)
+        upstream.router.add_post("/draft/v1/audio/speech", self.openai_tts)
         self.upstream = TestServer(upstream)
         await self.upstream.start_server()
         self.root_base_url = str(self.upstream.make_url("/")).rstrip("/")
@@ -71,7 +72,10 @@ class TtsProviderTests(unittest.IsolatedAsyncioTestCase):
         self.temp.cleanup()
 
     async def openai_tts(self, request: web.Request) -> web.Response:
-        self.requests.append(await request.json())
+        payload = await request.json()
+        payload["path"] = request.path
+        payload["authorization"] = request.headers.get("Authorization", "")
+        self.requests.append(payload)
         return web.Response(body=b"RIFFspring-haven-test-audio", content_type="audio/wav")
 
     async def test_openai_tts_payload_and_audio_are_preserved(self):
@@ -87,6 +91,29 @@ class TtsProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[-1]["voice"], "ling")
         self.assertEqual(self.requests[-1]["response_format"], "wav")
         self.assertEqual(self.requests[-1]["speed"], 1.1)
+
+    async def test_diagnose_draft_inherits_tts_protocol_without_changing_profile(self):
+        saved = self.settings.profile_snapshot("tts")
+        status = await self.provider.diagnose(
+            "tts",
+            {
+                "base_url": self.root_base_url + "/draft/v1",
+                "model": "draft-tts-model",
+                "api_key": "sk-tts-draft-not-a-real-key",
+            },
+        )
+        self.assertTrue(status["ok"])
+        self.assertEqual(status["protocol"], "openai_speech")
+        self.assertEqual(status["model"], "draft-tts-model")
+        self.assertEqual(len(self.requests), 1)
+        request = self.requests[0]
+        self.assertEqual(request["path"], "/draft/v1/audio/speech")
+        self.assertEqual(request["model"], "draft-tts-model")
+        self.assertEqual(
+            request["authorization"], "Bearer sk-tts-draft-not-a-real-key"
+        )
+        self.assertEqual(request["response_format"], "wav")
+        self.assertEqual(self.settings.profile_snapshot("tts"), saved)
 
     async def test_core_speech_endpoint_is_authenticated_and_base64_encodes_audio(self):
         roles_root = self.root / "roles"

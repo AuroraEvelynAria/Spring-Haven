@@ -34,3 +34,6 @@ reasonix.toml
 
 # Live2D spike (gd_cubism MIT shaders live with the gitignored extension binary)
 godot/addons/gd_cubism/
+
+# Project-local tools, caches, and development data
+.local/

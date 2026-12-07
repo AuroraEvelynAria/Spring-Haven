@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -44,6 +44,7 @@ class ProviderCapabilityProtocolTests(unittest.IsolatedAsyncioTestCase):
         )
         self.environment.start()
         self.authorizations = []
+        self.chat_requests = []
         self.failure_calls = 0
         self.transient_calls = 0
         self.empty_reply_calls = 0
@@ -54,10 +55,11 @@ class ProviderCapabilityProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.anthropic_payloads: list[dict] = []
         app = web.Application()
         app.router.add_post("/v1/chat/completions", self.chat)
+        app.router.add_post("/draft/v1/chat/completions", self.chat)
         app.router.add_post("/v1/embeddings", self.embeddings)
         app.router.add_post("/v1/rerank", self.rerank)
         app.router.add_post("/v1/messages", self.anthropic_messages)
-        app.router.add_post("/v1/fail", self.fail)
+        app.router.add_post("/v1/fail", self.fail_response)
         app.router.add_post("/v1/client-fail", self.client_fail)
         app.router.add_post("/v1/nul-json", self.nul_json)
         app.router.add_post("/v1/sse-json", self.sse_json)
@@ -108,6 +110,11 @@ class ProviderCapabilityProtocolTests(unittest.IsolatedAsyncioTestCase):
     async def chat(self, request):
         self.authorizations.append(request.headers.get("Authorization", ""))
         payload = await request.json()
+        self.chat_requests.append({
+            "path": request.path,
+            "model": payload.get("model"),
+            "authorization": request.headers.get("Authorization", ""),
+        })
         if payload.get("model") == "primary-503":
             self.failure_calls += 1
             return web.json_response(
@@ -208,7 +215,7 @@ class ProviderCapabilityProtocolTests(unittest.IsolatedAsyncioTestCase):
             }
         )
 
-    async def fail(self, _request):
+    async def fail_response(self, _request):
         self.failure_calls += 1
         return web.json_response({"error": {"message": "temporary failure"}}, status=503)
 
@@ -323,8 +330,54 @@ class ProviderCapabilityProtocolTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_diagnose_draft_tests_without_persisting(self):
-        # 首启向导的免保存直测:草稿参数生效,不落盘(保存的模型名不变)。
+        saved = self.settings.profile_snapshot("chat")
+        settings_before = Path(self.config.provider_settings_path).read_bytes()
+        runtime_before = self.provider.circuit_status()
         status = await self.provider.diagnose(
+            "chat",
+            {
+                "base_url": str(self.server.make_url("/draft/v1")).rstrip("/"),
+                "model": "draft-model",
+                "api_key": "sk-test-draft-not-a-real-credential",
+            },
+        )
+        self.assertTrue(status["ok"])
+        self.assertEqual(self.chat_requests, [{
+            "path": "/draft/v1/chat/completions",
+            "model": "draft-model",
+            "authorization": "Bearer sk-test-draft-not-a-real-credential",
+        }])
+        self.assertEqual(status["model"], "draft-model")
+        self.assertEqual(self.settings.profile_snapshot("chat"), saved)
+        self.assertEqual(
+            Path(self.config.provider_settings_path).read_bytes(), settings_before
+        )
+        self.assertFalse(Path(self.config.provider_credential_path).exists())
+        self.assertEqual(self.provider.circuit_status(), runtime_before)
+
+    async def test_diagnose_draft_ignores_saved_auth_failure(self):
+        self.settings.update(
+            base_url=str(self.server.make_url("/v1")).rstrip("/"),
+            model="auth-401",
+            clear_api_key=True,
+            persist=False,
+        )
+        status = await self.provider.diagnose(
+            "chat",
+            {
+                "base_url": str(self.server.make_url("/draft/v1")).rstrip("/"),
+                "model": "draft-model",
+                "api_key": "sk-test-draft-not-a-real-credential",
+            },
+        )
+        self.assertTrue(status["ok"])
+        self.assertEqual(len(self.chat_requests), 1)
+        self.assertEqual(self.chat_requests[0]["path"], "/draft/v1/chat/completions")
+        self.assertEqual(self.settings.profile_snapshot("chat").model, "auth-401")
+        self.assertFalse(self.settings.profile_snapshot("chat").api_key)
+
+    async def test_diagnose_draft_empty_key_uses_saved_key(self):
+        await self.provider.diagnose(
             "chat",
             {
                 "base_url": str(self.server.make_url("/v1")).rstrip("/"),
@@ -332,11 +385,114 @@ class ProviderCapabilityProtocolTests(unittest.IsolatedAsyncioTestCase):
                 "api_key": "",
             },
         )
-        self.assertTrue(bool(status["ok"]))
-        self.assertEqual(status["model"], "draft-model")
-        # 已存档(测试夹具里 vision 的档案)不被草稿影响
-        saved = self.settings.profile_snapshot("chat")
-        self.assertNotEqual(saved.model, "draft-model")
+        self.assertEqual(self.chat_requests[0]["model"], "draft-model")
+        self.assertEqual(
+            self.chat_requests[0]["authorization"],
+            "Bearer sk-test-shared-not-a-real-credential",
+        )
+
+    async def test_diagnose_draft_failure_does_not_use_saved_fallbacks(self):
+        self.settings.update_fallbacks("chat", [{
+            "id": "backup",
+            "label": "Backup",
+            "base_url": str(self.server.make_url("/v1")).rstrip("/"),
+            "model": "backup-model",
+            "enabled": True,
+            "inherit_chat_key": True,
+        }])
+        runtime_before = self.provider.circuit_status()
+        with self.assertRaises(ProviderError) as caught:
+            await self.provider.diagnose(
+                "chat",
+                {
+                    "base_url": str(self.server.make_url("/draft/v1")).rstrip("/"),
+                    "model": "primary-503",
+                    "api_key": "sk-test-draft-not-a-real-credential",
+                },
+            )
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertEqual(len(self.chat_requests), 1)
+        self.assertEqual(self.chat_requests[0]["path"], "/draft/v1/chat/completions")
+        self.assertEqual(self.provider.circuit_status(), runtime_before)
+
+    async def test_diagnose_draft_validates_configuration_before_sending(self):
+        base = {
+            "base_url": str(self.server.make_url("/v1")).rstrip("/"),
+            "model": "draft-model",
+            "api_key": "sk-test-draft-not-a-real-credential",
+        }
+        invalid_overrides = [
+            {"base_url": "http://provider.example/v1"},
+            {"base_url": "http://provider.example/v1", "allow_insecure_http": "false"},
+            {"allow_insecure_http": "invalid-boolean"},
+            {"base_url": "https://user:password@provider.example/v1"},
+            {"protocol": "openai_transcriptions"},
+        ]
+        reply = {"choices": [{"message": {"content": "OK"}}]}
+        for overrides in invalid_overrides:
+            with self.subTest(overrides=overrides):
+                with patch.object(
+                    OpenAICompatibleProvider,
+                    "_post_json",
+                    new_callable=AsyncMock,
+                    return_value=reply,
+                ) as request:
+                    with self.assertRaises(ProviderConfigurationError):
+                        await self.provider.diagnose("chat", {**base, **overrides})
+                    request.assert_not_awaited()
+
+    async def test_diagnose_draft_allows_explicit_public_http_opt_in(self):
+        reply = {"choices": [{"message": {"content": "OK"}}]}
+        with patch.object(
+            OpenAICompatibleProvider,
+            "_post_json",
+            new_callable=AsyncMock,
+            return_value=reply,
+        ) as request:
+            status = await self.provider.diagnose("chat", {
+                "base_url": "http://provider.example/v1",
+                "model": "draft-model",
+                "api_key": "sk-test-draft-not-a-real-credential",
+                "allow_insecure_http": "true",
+            })
+        self.assertTrue(status["ok"])
+        request.assert_awaited_once()
+        profile = request.await_args.args[0]
+        self.assertTrue(profile.allow_insecure_http)
+        self.assertEqual(profile.base_url, "http://provider.example/v1")
+
+    async def test_diagnose_vision_draft_preserves_anthropic_protocol_and_headers(self):
+        base_url = str(self.server.make_url("/v1")).rstrip("/")
+        self.settings.update_profile(
+            "vision",
+            base_url=base_url,
+            model="saved-vision-model",
+            enabled=True,
+            protocol="anthropic_messages_vision",
+            api_key="sk-saved-vision-not-a-real-credential",
+            inherit_chat_key=False,
+            persist=False,
+            extra_headers={"x-opencode-session": "spring-haven-test"},
+        )
+        saved = self.settings.profile_snapshot("vision")
+        status = await self.provider.diagnose("vision", {
+            "base_url": base_url,
+            "model": "draft-vision-model",
+            "api_key": "sk-draft-vision-not-a-real-credential",
+        })
+        self.assertTrue(status["ok"])
+        self.assertEqual(status["protocol"], "anthropic_messages_vision")
+        self.assertEqual(len(self.anthropic_payloads), 1)
+        self.assertEqual(self.anthropic_payloads[0]["model"], "draft-vision-model")
+        self.assertEqual(
+            self.anthropic_headers["x-api-key"],
+            "sk-draft-vision-not-a-real-credential",
+        )
+        self.assertEqual(
+            self.anthropic_headers["x-opencode-session"], "spring-haven-test"
+        )
+        self.assertNotIn("Authorization", self.anthropic_headers)
+        self.assertEqual(self.settings.profile_snapshot("vision"), saved)
 
     async def test_diagnose_draft_requires_base_url_and_model(self):
         with self.assertRaises(ProviderError):
