@@ -13,6 +13,10 @@ P0/P1 + dashboard 正线 + 验收期三处 UI 修复,已通过 258 测试与实�
 
 ## [未发布] / Unreleased
 
+### 许可
+
+- 第一方软件从 MIT 迁移至 [AGPL-3.0-or-later](LICENSE)，包含 Godot 客户端、Companion Core 与心织记忆。历史 MIT 授权不受影响；独立素材和第三方材料不随代码换证。见[迁移说明](LICENSE-CHANGE.md)与[贡献规则](CONTRIBUTING.md)。
+
 ### 新增
 
 - **UITuner 游戏内 UI 调谐器(2026-11-29)** —— 任意界面按 F12 召唤右侧停靠浮层:Control 树

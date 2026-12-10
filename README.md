@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/status-alpha-FFA726?style=flat-square" alt="Status: Alpha"/>
     <img src="https://img.shields.io/badge/engine-Godot_4.7-478CBF?style=flat-square&logo=godotengine" alt="Engine"/>
     <img src="https://img.shields.io/badge/language-Python_3.11-3776AB?style=flat-square&logo=python" alt="Language"/>
-    <img src="https://img.shields.io/badge/license-MIT_&_CC--BY--NC-8B8B8B?style=flat-square" alt="License"/>
+    <a href="#-license"><img src="https://img.shields.io/badge/code_license-AGPL--3.0--or--later-8B8B8B?style=flat-square" alt="Code license: AGPL-3.0-or-later"/></a>
     <img src="https://img.shields.io/badge/adult_content-none-4CAF50?style=flat-square" alt="No Adult Content"/>
     <img src="https://img.shields.io/badge/version-v0.6.0-2E7D32?style=flat-square" alt="Version: v0.6.0"/>
     <a href="https://deepwiki.com/AuroraEvelynAria/Spring-Haven"><img src="https://img.shields.io/badge/Ask-DeepWiki-6E56CF?style=flat-square" alt="Ask DeepWiki"/></a>
@@ -225,7 +225,7 @@ We welcome contributions! Spring Haven is currently in **Alpha** and actively ev
 4. Follow PEP8 (Python) and GDScript style guides
     
 
-> 💬 For architecture discussions, please open an Issue first.
+> See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution licensing and DCO sign-off. For architecture discussions, please open an issue first.
 
 ---
 
@@ -285,12 +285,11 @@ The result is written to `build/SpringHavenPlaytest/` — the Godot game plus an
 
 ## 📄 License
 
-- **Source Code**: MIT
-    
-- **Assets (Art, Models, UI, Music)**: CC BY-NC 4.0
-    
+The first-party Godot client, Companion Core, and Heartloom software in this tree are licensed under [GNU AGPL v3.0 or later (`AGPL-3.0-or-later`)](LICENSE). Commercial use is allowed. Distribution (including of unmodified binaries) and remote interaction with a modified version carry the applicable source-code obligations under the AGPL; these do not require an upstream pull request.
 
-> ⚠️ Some placeholder assets are from third-party sources (MMD, etc.) and will be replaced before commercial release.
+Previously granted [MIT](LICENSE-MIT) permissions, including those for `v0.6.0`, remain valid. See the [license scope and migration notes](LICENSE-CHANGE.md) for details.
+
+Project-owned standalone assets already offered under CC BY-NC 4.0 keep those terms. Third-party materials retain their own licenses; see the [third-party notices](THIRD-PARTY-NOTICES.md) before redistributing assets. The code license does not grant commercial rights to separately licensed assets.
 
 ---
 

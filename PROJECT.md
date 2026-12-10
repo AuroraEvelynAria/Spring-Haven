@@ -265,8 +265,6 @@ archive migration so a restart can't double-count.
 
 ## License
 
-- **Source Code**: MIT
-- **Assets (Art, Models, UI, Music)**: CC BY-NC 4.0
-
-> ⚠️ Some placeholder assets are from third-party sources (MMD, etc.) and will be replaced
-> before commercial release.
+- **First-party software**: [AGPL-3.0-or-later](LICENSE), including the Godot client and Companion Core (Heartloom). Commercial use is allowed under its terms.
+- **Standalone project-owned assets** already licensed under CC BY-NC 4.0 keep those terms; third-party materials retain their own licenses. See [Third-party notices](THIRD-PARTY-NOTICES.md).
+- **Historical MIT grants** remain valid. See [License migration](LICENSE-CHANGE.md) for the full scope, including documentation, and the source obligations for distribution and remote interaction.

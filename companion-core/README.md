@@ -9,6 +9,10 @@ store that combines timestamped shared conversation events, naturally decaying
 episodic memories, and user-authored Worldbook-style entries that can influence
 both dialogue and behavior preferences.
 
+The first-party Core and Heartloom software in this tree is licensed under
+[AGPL-3.0-or-later](../LICENSE). See the [license scope and migration notes](../LICENSE-CHANGE.md)
+for historical MIT permissions, separate content terms, and corresponding source obligations.
+
 ## Local development
 
 From `companion-core/`:
