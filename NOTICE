@@ -1,0 +1,17 @@
+Spring Haven / 春日庭院
+Copyright (c) 2026 Jin Xi's Computer Developer
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+The first-party software in this version of Spring Haven is licensed under the
+GNU Affero General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version. See
+LICENSE for the full license text.
+
+LICENSE-CHANGE.md defines which parts of the repository are covered. Standalone
+documentation, separately licensed assets, and third-party materials are not
+relicensed by this notice. See THIRD-PARTY-NOTICES.md for known exceptions.
+
+LICENSE-MIT preserves the prior project license text and the terms for
+applicable first-party materials that remain under MIT. Previously granted MIT
+permissions are not revoked by this change.

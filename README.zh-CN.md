@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/状态-Alpha-FFA726?style=flat-square" alt="状态"/>
     <img src="https://img.shields.io/badge/引擎-Godot_4.7-478CBF?style=flat-square&logo=godotengine" alt="引擎"/>
     <img src="https://img.shields.io/badge/语言-Python_3.11-3776AB?style=flat-square&logo=python" alt="语言"/>
-    <img src="https://img.shields.io/badge/许可证-MIT_&_CC--BY--NC-8B8B8B?style=flat-square" alt="许可证"/>
+    <a href="#-许可证"><img src="https://img.shields.io/badge/code_license-AGPL--3.0--or--later-8B8B8B?style=flat-square" alt="代码许可：AGPL-3.0-or-later"/></a>
     <img src="https://img.shields.io/badge/无成人内容-是-4CAF50?style=flat-square" alt="无成人内容"/>
     <img src="https://img.shields.io/badge/版本-v0.6.0-2E7D32?style=flat-square" alt="版本"/>
     <a href="https://deepwiki.com/AuroraEvelynAria/Spring-Haven"><img src="https://img.shields.io/badge/Ask-DeepWiki-6E56CF?style=flat-square" alt="Ask DeepWiki"/></a>
@@ -225,7 +225,7 @@ py -3.11 -m venv .venv
 4. 遵循 PEP8（Python）和 GDScript 代码风格规范
     
 
-> 💬 关于架构设计的讨论，请先提交 Issue。
+> 贡献许可和 DCO 签署方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。涉及架构设计，请先开 Issue 讨论。
 
 ---
 
@@ -285,12 +285,11 @@ py -3.11 -m venv .venv
 
 ## 📄 许可证
 
-- **源代码**：MIT
-    
-- **美术资源（模型、立绘、UI、音乐）**：CC BY-NC 4.0
-    
+本仓库的第一方 Godot 客户端、Companion Core 与心织记忆软件采用 [GNU AGPL v3.0 或更高版本（`AGPL-3.0-or-later`）](LICENSE)，允许商用。分发软件（包括未修改的二进制），或让用户通过网络与修改版交互时，须遵守适用的源码提供义务；不要求向上游提交 PR。
 
-> ⚠️ 当前部分占位资源来源于第三方（MMD 等），商业发布前将完成替换。
+`v0.6.0` 等旧版本已经授予的 [MIT](LICENSE-MIT) 权利保持有效，具体适用范围见[许可证迁移说明](LICENSE-CHANGE.md)。
+
+原以 CC BY-NC 4.0 提供的项目自有独立素材维持原条款。第三方材料保留各自许可，分发素材前请查阅[第三方许可清单](THIRD-PARTY-NOTICES.md)。代码的商用许可不延伸到单独授权的素材。
 
 ---
 
