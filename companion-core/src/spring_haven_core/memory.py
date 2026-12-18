@@ -3040,16 +3040,17 @@ class HeartloomStore:
         source: str,
         source_event_id: str,
         scope_role_id: str = SHARED_SCOPE,
+        include_disabled: bool = False,
     ) -> dict[str, Any] | None:
-        """Find an enabled deterministic memory before doing expensive work."""
+        """By default only return active entries. Imports also respect disabled entries."""
         with self._lock:
             row = self._connection.execute(
                 """
                 SELECT * FROM memory_entries
                 WHERE save_id = ? AND source = ? AND source_event_id = ?
-                  AND scope_role_id = ? AND enabled = 1
+                  AND scope_role_id = ? AND (enabled = 1 OR ?)
                 """,
-                (save_id, source, source_event_id, scope_role_id),
+                (save_id, source, source_event_id, scope_role_id, include_disabled),
             ).fetchone()
         return self._memory_row(row) if row else None
 

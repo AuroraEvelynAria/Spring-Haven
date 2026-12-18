@@ -23,7 +23,7 @@ func _run() -> void:
 	var main_menu: Node = load("res://scenes/MainMenu/MainMenu.tscn").instantiate()
 	get_tree().root.add_child(main_menu)
 	await get_tree().create_timer(2.2).timeout
-	var new_game_button: Button = main_menu.get("_new_game_button")
+	var new_game_button: Button = main_menu.get("_home_button")
 	# 契约①:待机零几何——按钮缩放必须恒 1.0,跨时间窗复采。
 	print("MENU_ANIM_VERIFY idle-a=", new_game_button.scale)
 	await _shot("03-idle-a")

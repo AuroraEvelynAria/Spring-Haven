@@ -2,8 +2,31 @@ extends RefCounted
 
 ## 每段故事只记编号和发生时间。台词、道具和后续条件都从本地剧本读取。
 const LIMIT := 32
+# 故事簿保留发生过的事。自由对白只在屏幕上出现，不归档逐字稿。
+const BREAKFAST_NOTES := {
+	"thanks":"两个人都注意到了昨天的空盘子。今天的吐司也烤好了。",
+	"left":"昨天那份吐司一直没动。她们又聊起了那张写给你的便签。",
+	"snack":"冰箱里少了一片吐司，昨天留在桌上的那份却还在。她们在早餐时聊起了这件事。",
+	"turn":"这次是小奈先起的床。小玲到餐桌边的时候，煎蛋和吐司都已经摆好了。",
+	"toast":"她们把果酱抹在热吐司上，趁着边儿还脆，一起吃了早饭。",
+	"eggs":"两个人凑在一起，研究起盘子里那颗圆滚滚的煎蛋。",
+	"berry":"她们边吃早餐边聊起了草莓果酱。",
+	"crumbs":"两人吃着烤吐司，盘子里落了一圈面包屑。",
+}
 const PROPS := {"note":"sign","boat":"boat","garland":"stars","flowers":"daisy","markers":"jam"}
 const BOOK := {
+	"suncloth":{"title":"一袖子太阳","place":"bedroom","first":0,"tone":"quiet","lines":[
+		"小奈把两件衬衫肩并肩晾在窗边。小玲收衣服的时候，发现两只袖口被同一枚衣夹夹住了。","她没急着分开，先把两只暖和的袖子套在手上，去敲小奈的门。"]},
+	"leafmark":{"title":"书里落了一片秋天","place":"tea","first":0,"tone":"quiet","lines":[
+		"小奈读到一半，把书摊在桌上就走了。小玲在那一页夹了一片小小的红叶，轻轻合上书。","再翻开的时候，小奈在叶柄旁画了两只脚印。"]},
+	"bell":{"title":"窗边的第一声","place":"window","first":1,"tone":"quiet","lines":[
+		"小奈把旧风铃挂在书房窗前。等了半天，下面的纸条纹丝不动。","小玲拿起一本书，在旁边扇了两下。叮。两个人都说，今天风真好。"]},
+	"ribbons":{"title":"风也有名字","place":"window","first":0,"tone":"quiet","lines":[
+		"小玲把风铃底下的纸条换成了两条。一张写着南风，另一张留白。","小奈找来笔，端端正正写下两个字。回家。"]},
+	"mill":{"title":"一朵会转的花","place":"window","first":1,"tone":"quiet","lines":[
+		"小奈用剩下的彩纸折了一架风车，插在书房窗台上。","她试着吹了吹。风车没转，小玲的刘海倒是翘了起来。"]},
+	"fan":{"title":"借一页风","place":"window","first":0,"tone":"quiet","lines":[
+		"小玲发现，只要翻书快一点，窗台上的风车就会转。","小奈在旁边数了半天。今天只读了两页，风车转了十一圈。"]},
 	"apron":{"title":"围裙系了两次","place":"meal","first":1,"tone":"quiet","lines":[
 		"昨天是小玲在厨房里忙。今天，小奈把闹钟拨到了她前头。","围裙带子系反了。解开，再系一遍，煎蛋还好好的。"]},
 	"turn":{"title":"今天换我等你","place":"meal","first":0,"tone":"table","lines":[
@@ -22,6 +45,10 @@ const BOOK := {
 		"你揭开盘盖，底下是给你留的草莓吐司。","翻过纸条，背面还有一行小字。睡得好吗？"]},
 	"thanks":{"title":"空盘子里的回信","place":"meal","first":0,"tone":"table","lines":[
 		"昨天留的那份吃掉了呢。","嗯，我去看了两次。","所以你又多烤了一片？","万一今天也起晚了呢。"]},
+	"left":{"title":"给便签留个角","place":"meal","first":0,"tone":"table","lines":[
+		"昨天那份吐司，到晚上还在盘子里。","今天把便签往外挪一点吧，进门就能看到。"]},
+	"snack":{"title":"两个地方的吐司","place":"meal","first":0,"tone":"table","lines":[
+		"冰箱少了片吐司，可昨天留在桌上的还在。","下次在冰箱门上写一句，餐桌上也有哦。"]},
 	"eggs":{"title":"会笑的煎蛋","place":"meal","first":1,"tone":"table","lines":[
 		"你那颗煎蛋在对我笑。","真的吗？我看看。","两粒胡椒当眼睛，这条边翘起来了。","那你也笑一下。嗯，一模一样。"]},
 	"berry":{"title":"一颗小草莓","place":"meal","first":0,"tone":"table","lines":[
@@ -207,7 +234,7 @@ func choose(day: int, hour: float, jobs: Array, hunger: float, rng: RandomNumber
 
 func complete(id: String, day: int, hour: float) -> void:
 	var data: Dictionary = BOOK[id]
-	if not seen.has(id) and data.tone!="hush" and id not in ["found","packed"]:
+	if not seen.has(id) and data.tone!="hush" and id not in ["found","packed","suncloth","leafmark"]:
 		care[data.first] += 1
 		if data.tone=="give" or id=="half":
 			care[1-data.first] += 1

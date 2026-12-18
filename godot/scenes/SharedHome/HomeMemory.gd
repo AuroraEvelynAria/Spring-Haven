@@ -16,6 +16,14 @@ const PAGES := [
 	"我翻过车票，在那行字下面添了两个字。到家。",
 ]
 const LIMIT := 12
+const Catalog := preload("res://scenes/SharedHome/HomeCatalog.gd")
+const Away := preload("res://scenes/SharedHome/HomeAway.gd")
+const Household := preload("res://scenes/SharedHome/HomeHousehold.gd")
+const Habits := preload("res://scenes/SharedHome/HomeHabits.gd")
+var habits := Habits.new()
+var house := Household.new()
+var away := Away.new()
+var furniture := {}
 var stories := preload("res://scenes/SharedHome/HomeStories.gd").new()
 var day := 1
 var hour := 17.4
@@ -26,6 +34,23 @@ var last_day := [0,0,0,0,0,0]
 var bond := [0,0]
 var entries: Array = []
 var local_only := false
+# 单向摘要用于跨次去重，不保存模型对白正文。
+var spoken: Array = []
+var angles := 0
+const Phrases := preload("res://scenes/SharedHome/HomePhrases.gd")
+# [片段编号，第一次说起的日期，再次提起的日期（0 为尚未提起）]
+var aside: Array = []
+# [偏好编号，听见的日期，实际递过去的日期]。保留最近几次，不存原始台词。
+const FAVORS := {
+	"crisp":[1,"小玲把最脆的焦边留给了小奈。","焦边归我"],
+	"toast":[0,"小奈挑了烤得最深的那一角，推到小玲手边。","焦边归我"],
+	"split":[1,"小玲把碎点心也分成两份，给小奈的那份稍微多一点。","碎的也算"],
+	"sugar":[0,"小奈给小玲留了半勺糖，没盖住茶香。","半勺就够"],
+}
+var favors: Array = []
+
+# 已写入心织的最后一天。用户之后删除的记忆不会在下次回家时重新导入。
+var synced_days := {}
 var layout := 0
 var breakfast_day := 0
 var breakfast_stage := 0
@@ -64,8 +89,8 @@ func _read(path: String) -> bool:
 	if json.parse(f.get_as_text())!=OK or not json.data is Dictionary:
 		return false
 	var data: Dictionary = json.data
-	if not _integer(data.get("version"),1,4):
-		_protected = _integer(data.get("version"),5,1000000)
+	if not _integer(data.get("version"),1,6):
+		_protected = _integer(data.get("version"),7,1000000)
 		return false
 	if not _integer(data.get("day"),1,1000000) or not _integer(data.get("minute"),0,1439):
 		return false
@@ -94,8 +119,29 @@ func _read(path: String) -> bool:
 			return false
 		if (row[2]==0 and row[3]>=TASTES.size()) or (row[2]==1 and row[3]<1):
 			return false
+	var household := Household.new()
+	var personal := Habits.new()
+	if not personal.restore(data.get("habits",{}),int(data.day),_integer):
+		return false
+	if data.version>=6 and not household.restore(data.get("house"),int(data.day),_integer):
+		return false
+	var report := Away.new()
+	if data.version>=5:
+		if not data.get("furniture") is Dictionary or data.furniture.size()>Catalog.TITLES.size():
+			return false
+		for key in data.furniture:
+			if not Catalog.valid(key,data.furniture[key],_integer):
+				return false
+		if not report.restore(data.get("away"),int(data.day),_integer):
+			return false
 	if data.version>=2 and not stories.restore(data.get("stories"),int(data.day),_integer):
 		return false
+	house = household
+	habits = personal
+	away = report
+	furniture = data.get("furniture",{})
+	for key in furniture:
+		furniture[key] = furniture[key].map(func(n): return int(n))
 	day = int(data.day)
 	hour = float(data.minute)/60.0
 	flavour = int(data.flavour)
@@ -114,16 +160,91 @@ func _read(path: String) -> bool:
 	bond = data.bond.map(func(n): return int(n))
 	entries = data.entries
 	local_only = data.local_only
+	spoken = []
+	var recent = data.get("spoken",[])
+	if recent is Array and recent.size()<=32:
+		for digest in recent:
+			if digest is String and digest.length()==16 and digest.is_valid_hex_number():
+				spoken.append(digest)
+	angles = int(data.get("angles",0)) if _integer(data.get("angles"),0,3) else 0
+	_restore_favors(data.get("favors",[]))
+	aside = []
+	var saved = data.get("aside",[])
+	if saved is Array and saved.size()==3 and saved[0] is String and Phrases.ASIDES.has(saved[0]) and _integer(saved[1],1,day) and _integer(saved[2],0,day):
+		var age := int(saved[2])-int(saved[1])
+		if saved[2]==0 or age in [2,3,4,5]:
+			aside = [saved[0],int(saved[1]),int(saved[2])]
+	synced_days = {}
+	if data.get("synced_days") is Dictionary:
+		for id in data.synced_days:
+			if id in stories.seen and _integer(data.synced_days[id],1,day):
+				synced_days[id] = int(data.synced_days[id])
 	return true
+
+
+func _restore_favors(value: Variant) -> void:
+	favors.clear()
+	if not value is Array or value.size()>6:
+		return
+	for item in value:
+		if not item is Array or item.size()!=3 or not item[0] is String or not FAVORS.has(item[0]):
+			continue
+		if not _integer(item[1],1,day) or not _integer(item[2],0,day):
+			continue
+		if item[2]!=0 and (item[2]<=item[1] or item[2]>item[1]+5):
+			continue
+		if favors.is_empty() or int(item[1])<int(favors.back()[1]):
+			favors.append([item[0],int(item[1]),int(item[2])])
+
+
+func notice_taste(key: String, response: String) -> void:
+	var choice := ""
+	match key:
+		"corner":
+			# 小玲先认领了焦边。小奈也开口讨过，才轮到小玲让给她。
+			choice = "toast"
+			for clue in ["我也喜欢","我也想","分我","给我留","也想吃","我也要","我也爱","我也馋","我要一半"]:
+				if clue in response and not ("不喜欢" in response or "不用" in response or "不要" in response):
+					choice = "crisp"
+					break
+		"broken": choice = "split"
+		"sugar": choice = "sugar"
+	if choice=="" or (not favors.is_empty() and favors[0][1]>=day):
+		return
+	favors.push_front([choice,day,0])
+	if favors.size()>6:
+		favors.pop_back()
+
+
+func next_favor() -> String:
+	for item in favors:
+		if item[2]==day:
+			return ""
+	for item in favors:
+		if item[2]==0 and day-item[1] in [1,2,3,4,5]:
+			return item[0]
+	return ""
+
+
+func leave_favor(kind: String) -> bool:
+	if kind=="" or kind!=next_favor():
+		return false
+	for item in favors:
+		if item[0]==kind and item[2]==0 and day>item[1]:
+			item[2] = day
+			return true
+	return false
 
 
 func save() -> bool:
 	if _protected or _path.is_empty():
 		return not _protected
-	var data := {"version":4,"cook":cook,"layout":layout,"breakfast_day":breakfast_day,
-		"breakfast_stage":breakfast_stage,"breakfast_help":breakfast_help,"stories":stories.snapshot(),"day":day,"minute":floori(hour*60.0),"flavour":flavour,
+	var data := {"version":6,"habits":habits.snapshot(),"house":house.snapshot(),"away":away.snapshot(),"furniture":furniture,
+		"synced_days":synced_days,
+		"cook":cook,"layout":layout,"breakfast_day":breakfast_day,
+		"breakfast_stage":breakfast_stage,"breakfast_help":breakfast_help,"stories":stories.snapshot(),"day":day,"minute":clampi(floori(hour*60.0+0.000001),0,1439),"flavour":flavour,
 		"page":page,"counts":counts,"last_day":last_day,"bond":bond,"entries":entries,
-		"local_only":local_only}
+		"local_only":local_only,"spoken":spoken,"angles":angles,"aside":aside,"favors":favors}
 	var target := ProjectSettings.globalize_path(_path)
 	var tmp := target+".%d.tmp" % OS.get_process_id()
 	var payload := JSON.stringify(data)
@@ -178,6 +299,55 @@ func morning_cook() -> int:
 	return 0
 
 
+func start_breakfast() -> void:
+	if breakfast_day!=day:
+		cook = morning_cook()
+		breakfast_day = day
+		breakfast_help = 0
+		breakfast_stage = 0
+	house.cook(day)
+
+
+func yesterday_plate() -> String:
+	var yesterday := day-1
+	if yesterday<1 or stories.seen.get("packed",0)!=yesterday:
+		return ""
+	if stories.seen.get("found",0)==yesterday:
+		return "found"
+	if yesterday in [house.snack_day,house.previous_snack]:
+		return "snack"
+	return "left"
+
+
+func breakfast_story() -> String:
+	var s := stories
+	if s.unsettled():
+		return "jam"
+	if s.quiet_music() and day>s.seen.volume:
+		return "sign"
+	if s.seen.get("found",-1)==day-1:
+		return "thanks"
+	if cook==1:
+		return "turn"
+	if s.seen.has("daisy") and s.seen.daisy<day and not s.seen.has("thirst"):
+		return "thirst"
+	if s.seen.has("pillow") and s.seen.pillow<day and not s.seen.has("bakery"):
+		return "bakery"
+	var plate := yesterday_plate()
+	if plate in ["left","snack"] and s.seen.get(plate,-1)!=day-1:
+		return plate
+	if s.seen.has("breakfast") and not s.seen.has("toast"):
+		return "toast"
+	return ["eggs","toast","berry","crumbs"][day%4]
+
+
+func finish_eating(story: String) -> void:
+	stories.complete(story,day,hour)
+	if (breakfast_help & 4)==0:
+		stories.complete("packed",day,hour)
+	breakfast_stage = 2
+
+
 func has_plate() -> bool:
 	return stories.seen.get("packed",0)==day and stories.seen.get("found",0)!=day
 
@@ -187,6 +357,7 @@ func advance(value: float) -> bool:
 	hour = value
 	if tomorrow:
 		day += 1
+		habits.begin(day)
 		save()
 	return tomorrow
 
@@ -199,7 +370,7 @@ func next_page() -> int:
 	return page%PAGES.size()+1
 
 
-func record(task: String, taste := -1) -> bool:
+func record(task: String, taste := -1, persist := true) -> bool:
 	var index := TASKS.find(task)
 	if index<0 or (task=="tea" and (taste<0 or taste>=TASTES.size())):
 		return false
@@ -216,6 +387,9 @@ func record(task: String, taste := -1) -> bool:
 		detail = page
 	# 每项合作每天只增进一次默契。围坐喝茶同时记在两个人的手记里。
 	if not done(task):
+		habits.begin(day)
+		if task in ["water","read"]:
+			habits.practice(PARTNERS[index],"leaf" if task=="water" else "book",hour)
 		bond[PARTNERS[index]] += 1
 		if task in ["visit","breakfast"]:
 			bond[1] += 1
@@ -224,7 +398,8 @@ func record(task: String, taste := -1) -> bool:
 	entries.push_front([day,floori(hour*60.0),index,detail])
 	if entries.size()>LIMIT:
 		entries.pop_back()
-	save()
+	if persist:
+		save()
 	return true
 
 

@@ -1,89 +1,67 @@
-# Spring Haven — Main Features
+# Spring Haven · What I mean by AI life
 
-> [中文版 · Chinese version](PROJECT.zh-CN.md)
+[Home](README.md) · [中文](PROJECT.zh-CN.md) · [Shared Home controls and tests (Chinese)](INDOOR_ROOM_MVP_HANDOFF.md)
 
-This document describes what Spring Haven is, what is **actually built**, what is
-**designed but not built**, and what is still **just an idea**. Every section is marked
-so nothing is overstated:
+Sometimes I want you to open the game and feel you’ve arrived a little late. The two of them have already eaten, and someone has washed the dishes. But there’s still a covered plate on the table, with a note tucked underneath.
 
-**✅ shipped ｜ 🔧 designed / planned ｜ 💭 longer-term idea**
+**You can join them, or you can just watch. Either way, you should be able to tell that yesterday happened.**
 
----
+These labels describe the current source tree. ✅ means implemented, including playable prototypes. 🔧 marks plans and 💭 marks longer-term ideas. See the [changelog](CHANGELOG.md) for release status.
 
 ## 1. Local AI life simulation
 
-The characters live freely inside a fixed area and keep their own schedules. They reach
-out to the user through a "phone" — voice calls or text messages — and occasionally take
-photos with it, capturing what's happening in the 3D space. (Sometimes they hold the
-phone upside down.)
+### ✅ A small disagreement, and breakfast the next day
 
-> ✅ **Shipped**: characters **message you proactively** (offline messages are generated
-> by the character's own LLM with her stable persona prompt — never faked by local
-> templates), and they **take photos inside the 3D scene and send them to you**.
-> Schedules are laid out hour by hour. On the user's side **voice input already works**:
-> hold the mic button and speak → Whisper transcribes it → the character answers out
-> loud through TTS.
+> **Nai** — Ling… did you fold the corner of my page?
 >
-> 💭 **Still an idea**: the **phone as a device** (a real phone-shaped UI), two-way
-> real-time voice calls, and text messages in the shape of a phone app.
+> **Ling** — I was worried you’d lose your place.
 >
-> ✅ **Ling and Nai are the built-in example characters — not hard-coded.** Characters come
-> from a registry (`user_data/roles.json`; template in `config/roles.example.json`). Each
-> entry can define `display_name` / `full_name` / **aliases** / a **persona prompt** / a
-> **memory prompt** / `age`, and the personas themselves are plain markdown
-> (`config/personas/ling.md`, `nai.md`) — **players can edit them, or add characters from
-> scratch.** Every table in the database carries a `role_id`, so memory, schedules, life
-> state and achievements are all **stored per character**.
+> **Nai** — But I’ve been so careful to keep the corners nice.
 
-## 2. A built-in terrain editor
+This is a translation of *The Dog-Eared Page* from the [story collection](godot/scenes/SharedHome/HomeStories.gd). It can happen one evening after the two have grown close and shared a few other experiences. They spend some time apart. At breakfast, Ling fishes the biggest strawberry out of the jam and slips it over to Nai’s side. When Ling apologises, Nai brings out two strawberry bookmarks she’s made.
 
-Lets the user customise the geography of the area the house sits in, and the interior
-decoration — down to where the wall switches are and which way each piece of furniture
-faces.
+| What happened | What the home keeps | What it can change |
+| --- | --- | --- |
+| The folded page is still a sore point | The days of the disagreement and reconciliation | New small talk waits. Making up takes priority at breakfast. Later, they might read that page together by the window. |
+| Ling finished making breakfast yesterday and left a light on for Nai | The cook, the cleanup stage and the day the light was left on | If there’s no earlier promise or unfinished business, Nai may set her alarm early and fry the eggs herself. |
+| You missed the toast | A covered plate and a note | Take your share that day and they may talk about the empty plate tomorrow. Watching alone leaves your own bond unchanged. |
+| You took a slice only from the fridge | One slice is missing, yet the covered plate is untouched | Tomorrow they might suggest putting the note on the fridge. If both portions stayed put, they might wonder how to make the note easier to spot. |
 
-> ✅ **Shipped**: a **2D top-down layout editor** — drag-and-drop anchors for the places
-> characters can walk to, an icon picker for each anchor, saved to `user_data/house_layout.json`
-> (`godot/scenes/HouseEditor/HouseLayoutEditor.gd`, 391 lines).
->
-> 🔧 **Planned** (Phase 3, GridMap-based): editing the geography itself.
->
-> 💭 **Still an idea**: the "wall switch positions / furniture orientation" detail — that is
-> my design intent, not built yet.
+Godot uses time, relationships and completed actions to choose among authored scenes. The optional model supplies two lines for some casual exchanges. Game logic handles the cooking, carrying and clearing. The red leaf on the README is a separate reading routine. It can appear without a disagreement.
 
-## 3. 2D interaction — the cheapest way to spend time with them
+[Choosing the cook](godot/scenes/SharedHome/HomeMemory.gd) · [Breakfast actions](godot/scenes/SharedHome/HomeBreakfast.gd) · [Home dialogue](godot/scenes/SharedHome/HomeDialogue.gd)
 
-The user can enable a non-static character display mode: with **Live2D** you can talk to
-the character face to face, and the program does not keep the 3D space rendered — it saves
-and shuts it down to save performance. If the user has a webcam, the character's eyes
-follow the user's face and she reacts accordingly.
+### ✅ Close the game and come back
 
-> ✅ **Shipped**: a **layered portrait adapter** (blink, gaze following, breathing,
-> TTS-volume-driven lip sync, 7 expressions, life-state-driven expression changes). The 2D
-> stage and the 3D scenes are **separate scenes**, so nothing 3D is rendered while you're
-> in 2D.
->
-> 🔧 **Not built**: Live2D itself.
->
-> 💭 **Still an idea**: webcam face tracking.
+Each journey has a household journal. On your next visit, [catch-up](godot/scenes/SharedHome/HomeAway.gd) counts whole minutes of real time, up to seven days, and checks which breakfasts, plans and chores fell in that interval. If Nai hung up the laundry before you left, Ling can fold it at the next opportunity once it’s had 135 in-game minutes to dry.
 
-On "driving Live2D from the LLM sounds hard" — my approach is to **keep the LLM away from
-the presentation layer entirely**. The portrait adapter exposes only a minimal surface:
+The game can stay closed. Catch-up needs no model calls and skips the individual footsteps. If there’s news, the housemates choose a story to tell when they have a moment. `N` shows up to 24 entries from the last absence with news. `K` opens a separate collection of their 32 most recent stories.
 
-```text
-set_role(role_id)
-set_expression(expression)
-set_thinking(active)
-set_body_state(state)
-speak(text, duration)
-set_tts_mouth_level(level)
-```
+### ✅ How they reach you
 
-The LLM emits constrained semantic signals; the adapter handles the performance.
-Integrating Live2D then means adding one adapter that implements the same interface — not
-changing the Core protocol, and the layered portrait rig stays as a shippable fallback.
+Journeys on the main menu use Companion Core for character schedules, proactive messages, speech input and spoken replies. The 3D exploration scene can capture and share photos. The model-generated messages in journeys and the local welcome-home stories have separate sources.
 
-**I haven't proven this path though — if anyone has worked on the Live2D side, I'd love to
-hear how you did it.**
+The [role registry](companion-core/config/roles.example.json) includes Ling, Nai and Xixi. Names, aliases, [personas](companion-core/config/personas/) and [memory prompts](companion-core/config/memory_prompts/) are editable. Shared Home currently assigns tasks, lines and positions to Ling and Nai specifically. Adding a role to the registry won’t move a new housemate in.
+
+💭 I’d like to give them a phone they can hold. Sometimes they’d text you, sometimes call, sometimes take a photo out the window. Occasionally they’d hold it upside down. The phone interface and live two-way calls are still ideas.
+
+## 2. Furnishing a home and editing terrain
+
+✅ **Try giving Nai a little round table.** Press `Z` in Shared Home, take the table out of storage, leave room to stand beside it and press `Enter`. Watch where she stops when she picks up a book in the afternoon. If you put the table away or leave no standing room, she’ll use the coffee table.
+
+- The [catalogue](godot/scenes/SharedHome/HomeCatalog.gd) offers six extra pieces. Thirteen pieces can be stored or recoloured. Some rotate. The dining table, seats, pendant lamp and dining positions move together.
+- [Layout checks](godot/scenes/SharedHome/HomeLayout.gd) reject blocked paths. Saving rebuilds navigation. Both residents share the furniture layout. Learning a new floor plan individually is still an open problem.
+- The single-room studio keeps its own layout. The [2D anchor editor](godot/scenes/HouseEditor/HouseLayoutEditor.gd) edits destinations and icons.
+
+🔧 Terrain editing with GridMap is planned. 💭 I’d like players to draw walls, add floors and decide exactly where a light switch goes. Today the home has a fixed single-storey floor plan.
+
+## 3. The 2D stage and Character Studio
+
+✅ Layered portraits support blinking, gaze, breathing, expressions and lip sync. The 2D stage and the 3D rooms render separately. [Character Studio](godot/scenes/CharacterStudio/CharacterStudio.gd) lets you preview expressions and motion.
+
+The model sends constrained semantic cues. The portrait adapter performs them. The [Live2D adapter](godot/scripts/ui/Live2DRig.gd) shares the layered portrait interface. Supply your own gd_cubism extension and models to enable it. Layered portraits remain available as a fallback.
+
+💭 I’d like to try webcam face tracking so a character can follow your face with her eyes.
 
 ## 4. ASR and TTS
 
@@ -101,30 +79,19 @@ want to find something that gives **natural pitch variation and emotion**.
 > 💭 **Still looking for**: "natural pitch variation + emotion" — I'm not satisfied yet.
 > Recommendations welcome.
 
-## 5. 3D display mode (VR support)
+## 5. Stepping into their world
 
-The user can enter the house the characters live in and live alongside them — cooking,
-watching TV, reading, and so on. The development plan adds a full town later, so you can
-take them out: a cinema, an amusement park, a beach — plus other AI NPCs, who are
-**engine-driven and not connected to the LLM by default**.
+✅ **Shared Home** has a window-side study, living room, kitchen with dining area and separate bedroom. `Tab` switches between overhead and first person. Watch a whole meal or join halfway through to crack eggs, serve juice or clear cups. Press `I` to open the fridge. It tracks eggs and toast. The produce and drinks are decorative for now.
 
-> ✅ **Shipped**: a 3D exploration scene exists as a prototype (autonomous navigation +
-> obstacle avoidance); **cooking, reading and watching are already two-character shared
-> activities**, triggerable in the Life Lab.
->
-> 🔧 **Planned**: the full town.
->
-> 💭 **Still an idea**: the cinema, amusement park, beach, VR, and the "user physically
-> walks into the house" form.
->
-> "NPCs driven by the engine, not the LLM" is my design intent — it also **caps token cost**.
+- Lights respond to daylight and occupancy. Press `V` to see whether each resident can see the other resident, the player and the dining table. [Sight checks](godot/scenes/SharedHome/HomeSight.gd) use direction, distance and occlusion. Walls still block sight when hidden in the overhead view.
+- Ling washes the clothes, Nai hangs them up and Ling brings them in when dry. They also sweep up crumbs and restock the fridge. Press `G` to help. Only finished tasks count as shared work. See the [household schedule](godot/scenes/SharedHome/HomeHousehold.gd).
+- A separate **3D exploration** experiment includes Xixi in mutual perception. [Life Lab](godot/docs/LifeLab.md) supports shared cooking, reading and watching shows. These scenes currently run independently.
 
-## 6. UGC — a Workshop-like community
+🔧 A town around the house is planned, with the engine handling ordinary passers-by and their routines. 💭 The cinema, amusement park, beach and VR visits are longer-term ideas.
 
-Everyone can upload the characters and houses they made (including terrain) and share and
-use each other's work. **I believe this is what extends a project's lifespan most.**
+## 6. Sharing characters and homes
 
-> 🔧 **Planned** (Phase 3, Steam Workshop).
+🔧 Steam Workshop integration is planned for sharing characters, homes and terrain. Local role editing and furniture placement are available today. Community uploads and subscriptions are still pending.
 
 ## 7. Life system
 
@@ -141,7 +108,7 @@ reduce cache hit rate.
 
 **No NSFW content, and NSFW is not supported.**
 
-> ✅ **Shipped — and it's more than listed here**: **11 stats** in total — health, stamina,
+> ✅ **Implemented in Companion Core**: **11 stats** in total — health, stamina,
 > hunger, thirst, **awake** (`awake` in code; the positive form of "drowsiness"),
 > **bladder fullness**, affinity, mood, stress, **endometrial receptivity**, and
 > **implantation tendency**. The "menstrual cycle" is modelled in code as those last two,
@@ -159,31 +126,18 @@ reduce cache hit rate.
 
 ## 8. Heartloom memory system
 
-I built it as a separate module called **Heartloom** — "weaving your time together into
-memory".
+I built **Heartloom** as a separate module. Its name means weaving your time together into memory.
 
-It is not "a vector store plus stuffing the chat log back in". I designed it as a **system
-with a lifecycle**:
+✅ **The life system handles the present. Heartloom handles the past.** Heartloom organises journey memories by world time and stores them in local SQLite. Often-recalled experiences gain stability. Details fade and long stretches of time become digests and milestones. Relevant memories and qualitative descriptions of current needs can be sent to the selected model, including a remote service if you use one.
 
-- Memory works like a person's: what comes up often stays sharp, what hasn't been mentioned
-  for a long time slowly becomes a blurry impression — **but it is never lost**
-- Time is anchored to **world time**, not real time — so what happened while the character
-  was offline lines up with her memory
-- **Numbers never enter the context**: every life-state number is converted into a
-  qualitative description before reaching the LLM. Not a single raw value gets in —
-  otherwise the model gets dragged around by the numbers and drifts out of character
-- Long-term material is compressed into **digests and milestones** rather than piling up raw
-  text forever
-- Everything lives in **local SQLite**, never the cloud
+✅ **One note, two memories.** After you take the toast, Nai remembers writing the note and Ling remembers drawing a strawberry. The local Core records [four kinds of household events](companion-core/src/spring_haven_core/home_exchange.py) in Heartloom by journey and character. The household journal still drives actions and furniture. It summarises variable breakfast exchanges and keeps fingerprints of recent lines to avoid repeats.
 
-Its relationship to the life system: **the life system owns "now", Heartloom owns "the
-past"**. State changes get recorded, and come back as memory the next time she speaks.
+💭 I’d like the residents to distinguish more of what they saw from what they heard later. Only selected events have both perspectives today. A journey chat can still miss a relevant memory.
 
-> ✅ **All implemented** — including the week-key → world-week migration that used to be
-> the honest caveat here (issue #23, closed with schema v7).
->
-> A few things I built on top (doesn't change the description above):
->
+**Implemented in Heartloom**
+
+The week-key migration to world weeks was completed in schema v7. See the [Heartloom notes](godot/docs/HeartloomMemory.md).
+
 > - **Local keyword indexing for Chinese and English** — Chinese uses 2–4 character
 >   n-grams, so it recalls **without any cloud embedding**; with an embedding provider
 >   configured, **BGE-M3 vectors** join a hybrid blend (0.40 semantic / 0.25 lexical /

@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from aiohttp import ClientSession, ClientTimeout, web
 
+from . import home_exchange, home_lines
 from .beats import BeatConfigurationError, BeatLibrary
 from .config import CoreConfig
 from .document_import import DocumentImportError, extract_document, extract_web_document
@@ -104,6 +105,8 @@ def build_app(
     app.router.add_post("/providers/config", _provider_profile_config)
     app.router.add_post("/providers/fallbacks", _provider_fallback_config)
     app.router.add_post("/providers/diagnose", _provider_diagnose)
+    app.router.add_post("/home/dialogue", _home_dialogue)
+    app.router.add_post("/home/memories", _home_memories)
     app.router.add_get("/network/proxy", _network_proxy_status)
     app.router.add_post("/network/proxy", _network_proxy_config)
     app.router.add_post("/vision/analyze", _vision_analyze)
@@ -261,6 +264,40 @@ async def _provider_profile_config(request: web.Request) -> web.Response:
         return _ok(status)
     except (ProviderConfigurationError, ValueError) as exc:
         return _error(400, str(exc), retryable=False)
+
+
+async def _home_memories(request: web.Request) -> web.Response:
+    try:
+        count = home_exchange.remember(request.app[SERVICE_KEY].memory, await request.json())
+    except (ValueError, MemoryStoreError):
+        return _error(400, "invalid household memories", retryable=False)
+    return _ok({"written": count})
+
+
+async def _home_dialogue(request: web.Request) -> web.Response:
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if home_exchange.valid_scene(body):
+        return _ok(await home_exchange.exchange(request.app[SERVICE_KEY], request.app[ROLES_KEY], body))
+    # Older clients send just two labels and expect the original two-line format.
+    if not isinstance(body, dict) or set(body) != {"event", "period"}:
+        return _error(400, "expected event and period", retryable=False)
+    event, period = body["event"], body["period"]
+    if (not isinstance(event, str) or event not in home_lines.ACTIVITIES
+            or not isinstance(period, str) or period not in home_lines.PERIODS):
+        return _error(400, "unknown activity or time of day", retryable=False)
+    context = home_lines.PERIODS[period] + "。" + home_lines.ACTIVITIES[event]
+    provider = request.app[SERVICE_KEY].provider
+    try:
+        reply = await asyncio.wait_for(
+            provider.complete(home_lines.PROMPT, [{"role": "user", "content": context}]),
+            timeout=7,
+        )
+    except (ProviderError, TimeoutError, OSError):
+        return _ok({"lines": []})
+    return _ok({"lines": home_lines.lines(reply.text) if isinstance(reply.text, str) else []})
 
 
 async def _provider_diagnose(request: web.Request) -> web.Response:

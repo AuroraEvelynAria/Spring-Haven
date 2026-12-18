@@ -47,11 +47,16 @@ const AMBIENT_TURNS_MAX := 8
 
 var config := ConfigFile.new()
 var settings: Dictionary = {
+	"welcome": {"completed": false, "local_lines": true, "short_intro": true},
 	"display": {"view_mode": "2d", "resolution": DEFAULT_RESOLUTION, "fullscreen": false, "vsync": true},
 	"audio": {"master": 0.8, "music": 0.7, "voice": 1.0, "breakfast": 1.0},
 	"tts": {"voice_ling": "", "voice_nai": ""},
 	"ui": {
 		"theme": "haru",
+		"reduce_motion": false,
+		"cover_weather": "daily",
+		"book_mode": false,
+		"book_palette": "mist",
 		"font_size": 15,
 		"font_family": "system",
 		"language": "zh_CN",

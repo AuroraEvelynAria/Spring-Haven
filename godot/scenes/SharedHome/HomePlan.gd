@@ -35,7 +35,7 @@ const STATIONS := {
 	"east": [Vector3(-2.24, 0, 2.13), Vector3(-4.39, 1, 2.13)],
 	"window_l": [Vector3(-4.12, 0, -2.72), Vector3(-2.74, 1.3, -4.4)],
 	"window_r": [Vector3(-2.19, 0, -2.72), Vector3(-2.74, 1.3, -4.4)],
-	"meal_l": [Vector3(1.52, 0, 2.3), Vector3(3.80, 1, 2.3)],
+	"meal_l": [Vector3(1.14, 0, 2.3), Vector3(3.80, 1, 2.3)],
 	"meal_r": [Vector3(3.98, 0, 2.3), Vector3(1.52, 1, 2.3)],
 }
 var cloth := ShaderMaterial.new()
@@ -44,6 +44,7 @@ var lamps: Array[OmniLight3D] = []
 var shades: Array[StandardMaterial3D] = []
 var steam: CPUParticles3D
 var cups: Array[Node3D] = []
+var cup_spots: Array[Vector3] = []
 var table_steam: CPUParticles3D
 var guest_cup: Node3D
 var biscuits := Node3D.new()
@@ -86,7 +87,15 @@ var _drops: Array[MeshInstance3D] = []
 var _bookmark := Node3D.new()
 var _infusion := Node3D.new()
 var _petals := 0
+var movable := {}
+var fridge := preload("res://scenes/SharedHome/HomeFridge.gd").new()
+var house := preload("res://scenes/SharedHome/HomeHouseProps.gd").new()
 var _materials := {}
+var _chime := Node3D.new()
+var _tail := Node3D.new()
+var _pinwheel := Node3D.new()
+var _rotor := Node3D.new()
+var _wind := 0.0
 
 
 static func room_at(p: Vector3) -> int:
@@ -104,9 +113,13 @@ func _ready() -> void:
 	_lounge()
 	_kitchen()
 	_keepsakes()
+	fridge.inspection_layer()
+	_window_crafts()
 	for i in 4:
 		_lighting(i)
+	preload("res://scenes/SharedHome/HomeCatalog.gd").prepare(self)
 	set_layout(0)
+	house.build(self)
 
 
 func _material(color: String, finish := 0) -> Material:
@@ -146,8 +159,10 @@ func _disc(parent: Node3D, p: Vector3, radius: float, h: float, color: String) -
 	return _mesh(parent, mesh, p, _material(color))
 
 
-func _block(p: Vector3, size: Vector3, yaw := 0.0) -> void:
+func _block(p: Vector3, size: Vector3, yaw := 0.0, target := "") -> StaticBody3D:
 	var body := StaticBody3D.new()
+	if target!="":
+		body.set_meta("home_target",target)
 	body.position = p
 	body.rotation.y = deg_to_rad(yaw)
 	var collision := CollisionShape3D.new()
@@ -156,6 +171,7 @@ func _block(p: Vector3, size: Vector3, yaw := 0.0) -> void:
 	collision.shape = shape
 	body.add_child(collision)
 	add_child(body)
+	return body
 
 
 func _shell() -> void:
@@ -251,13 +267,17 @@ func _panel(parent: Node3D, at: Vector3, size: Vector3, color: String, layer := 
 	return _mesh(parent,box,at,_material(color),layer)
 
 
-func _item(id: String, x: float, z: float, yaw: float, size: Vector3) -> Node3D:
+func _item(id: String, x: float, z: float, yaw: float, size: Vector3, key := "") -> Node3D:
 	var scene := load("res://assets/indoor_room/"+id+".glb") as PackedScene
 	var item := scene.instantiate() as Node3D
 	item.position = Vector3(x,0,z)
 	item.rotation_degrees.y = yaw
 	add_child(item)
-	_block(item.position + Vector3.UP * size.y*0.5,size,yaw)
+	var body := _block(item.position + Vector3.UP * size.y*0.5,size,yaw,id)
+	body.set_meta("home_key",key)
+	if key!="":
+		body.reparent(item)
+		movable[key] = {"model":id,"item":item,"origin":item.position,"yaw":yaw,"size":size,"body":body}
 	Atmosphere.add_contact(item, Vector2(size.x,size.z))
 	return item
 
@@ -268,8 +288,8 @@ func _rug(at: Vector3, w: float, d: float, color: String) -> void:
 	_mesh(self,rug,at+Vector3.UP*0.001,_material(color,3)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func _plant(x: float, z: float) -> void:
-	_item("ceramic_planter",x,z,0,Vector3(0.44,0.8,0.43))
+func _plant(x: float, z: float, key := "") -> void:
+	_item("ceramic_planter",x,z,0,Vector3(0.44,0.8,0.43),key)
 
 
 func _picture(at: Vector3, yaw: float, layer := 1) -> void:
@@ -293,12 +313,12 @@ func _study() -> void:
 	_item("rattan_chair",-3.13,-3.11,174,Vector3(0.65,0.84,0.67))
 	for z in [-2.3,-1.49]:
 		_item("open_bookcase",-5.98,z,90,Vector3(0.78,1.57,0.32))
-	_item("lounge_chair",-5.32,-0.72,145,Vector3(0.8,0.85,0.82))
+	_item("lounge_chair",-5.32,-0.72,145,Vector3(0.8,0.85,0.82),"reading")
 	desk_tea = mug()
 	add_child(desk_tea)
 	desk_tea.position = Vector3(-3.67,0.77,-3.81)
 	desk_tea.hide()
-	_plant(-5.64,-3.87)
+	_plant(-5.64,-3.87,"fern")
 	_picture(Vector3(-5.36,1.72,-4.37),0)
 	_picture(Vector3(-3.84,1.65,-0.1),180,WALK)
 
@@ -360,18 +380,18 @@ func _bedroom() -> void:
 		var door := (load("res://assets/indoor_room/wardrobe_panel.glb") as PackedScene).instantiate() as Node3D
 		wardrobe.add_child(door)
 		door.position = Vector3(side*0.345,0.08,0.305+side*0.02)
-	_item("sideboard",4.34,-0.36,180,Vector3(1.45,0.68,0.42))
+	_item("sideboard",4.34,-0.36,180,Vector3(1.45,0.68,0.42),"cabinet")
 	_picture(Vector3(5.37,1.73,-4.37),0)
-	_item("round_pouf",5.52,-1.27,0,Vector3(0.52,0.4,0.52))
+	_item("round_pouf",5.52,-1.27,0,Vector3(0.52,0.4,0.52),"pouf")
 
 
 func _lounge() -> void:
 	_rug(Vector3(-3.51,0,2.04),3.67,2.75,"bd6750")
-	_item("sofa",-3.38,0.66,0,Vector3(2.08,0.88,0.92))
+	_item("sofa",-3.38,0.66,0,Vector3(2.08,0.88,0.92),"sofa")
 	_item("coffee_table",-3.33,2.10,0,Vector3(0.97,0.42,0.65))
 	_item("round_pouf",TEA_SEAT.x,TEA_SEAT.z,0,Vector3(0.52,0.4,0.52))
 	_item("sideboard",-2.94,4.07,180,Vector3(1.45,0.68,0.42))
-	_item("lounge_chair",-5.50,2.0,81,Vector3(0.80,0.85,0.82))
+	_item("lounge_chair",-5.50,2.0,81,Vector3(0.80,0.85,0.82),"armchair")
 	_plant(-5.66,3.89)
 	_picture(Vector3(-3.52,1.74,0.10),0,WALK)
 	var player := _box(Vector3(-2.96,0.77,4.06),Vector3(0.71,0.17,0.43),TRIM)
@@ -389,6 +409,8 @@ func _lounge() -> void:
 		var cup := mug()
 		add_child(cup)
 		cup.position = Vector3(x,0.425,2.10)
+		cup_spots.append(cup.position)
+		_disc(cup,Vector3.UP*0.098,0.076,0.017,"458780" if cups.is_empty() else "cd7965")
 		cup.hide()
 		cups.append(cup)
 	table_steam = _steam(Vector3(-3.52,0.57,2.1))
@@ -419,7 +441,7 @@ func _lounge() -> void:
 
 func _kitchen() -> void:
 	# 橱柜、灶台和水槽沿东墙排开，留出通往餐桌和客厅的通道。
-	_block(Vector3(5.84,0.45,2.49),Vector3(0.71,0.9,3.5))
+	_block(Vector3(5.84,0.45,2.49),Vector3(0.71,0.9,3.5),0,"counter")
 	_box(Vector3(5.84,0.45,2.49),Vector3(0.68,0.86,3.5),"55796d")
 	_box(Vector3(5.84,0.90,2.49),Vector3(0.75,0.068,3.53),"dfd0b9")
 	for i in 6:
@@ -445,12 +467,9 @@ func _kitchen() -> void:
 	_disc(self,Vector3(5.81,1.06,2.97),0.145,0.25,GREEN)
 	_disc(self,Vector3(5.81,1.195,2.97),0.121,0.03,CREAM)
 	steam = _steam(Vector3(5.8,1.25,2.97))
-	_box(Vector3(4.39,1.0,0.55),Vector3(0.95,2,0.78),"b9cec0")
-	_block(Vector3(4.39,1.0,0.55),Vector3(0.95,2,0.78))
-	for h in [0.69,1.64]:
-		_box(Vector3(4.39,h,0.955),Vector3(0.94,1.28 if h<1 else 0.56,0.055),"eaf0da")
-		_box(Vector3(4.06,h,1.004),Vector3(0.05,0.34,0.05),WOOD)
-	_plant(0.52,3.89)
+	fridge.build(self)
+	_block(Vector3(4.39,1.0,0.55),Vector3(0.95,2,0.78),0,"fridge")
+	_plant(0.52,3.89,"herb")
 	stove_mist = _steam(Vector3(5.80,1.08,1.04))
 	add_child(faucet)
 	_disc(faucet,Vector3(5.915,1.08,2.23),0.025,0.287,"64bad4")
@@ -466,7 +485,7 @@ func _kitchen() -> void:
 	var first := get_child_count()
 	_rug(TABLE+Vector3(0,0,0.03),2.72,2.56,"819b87")
 	_box(TABLE+Vector3.UP*0.747,Vector3(1.49,0.074,0.92),"bd8054")
-	_block(TABLE+Vector3.UP*0.39,Vector3(1.49,0.78,0.92))
+	_block(TABLE+Vector3.UP*0.39,Vector3(1.49,0.78,0.92),0,"table")
 	for x in [-0.63,0.63]:
 		for z in [-0.34,0.34]:
 			_box(TABLE+Vector3(x,0.36,z),Vector3(0.076,0.72,0.076),WOOD)
@@ -568,9 +587,9 @@ func table_at() -> Vector3:
 	return TABLE+dining.position
 
 
-func set_layout(index: int) -> void:
+func set_layout(index: int, offset := Vector3.INF) -> void:
 	layout = index
-	dining.position = OFFSETS[index]
+	dining.position = OFFSETS[index] if offset==Vector3.INF else offset
 	for key in ["meal_r","meal_l","dish"]:
 		stations[key] = [STATIONS[key][0]+dining.position,STATIONS[key][1]+dining.position]
 	var at := table_at()
@@ -690,7 +709,8 @@ func _keepsakes() -> void:
 	_disc(_infusion,Vector3.UP*0.06,0.095,0.073,"f5dc9c")
 	_disc(_infusion,Vector3.UP*0.154,0.10,0.04,"834a34")
 	# 物件由两人已经完成的故事驱动，和玩家的书签、茶杯分开。
-	var note := _box(Vector3(4.37,1.49,1.003),Vector3(0.33,0.32,0.01),"ffd987")
+	var note := _box(Vector3(4.62,1.55,1.012),Vector3(0.33,0.32,0.01),"ffd987")
+	note.reparent(fridge.doors[1])
 	note.add_child(_music_mark)
 	note.add_child(_rest_mark)
 	for side in [-1,1]:
@@ -752,6 +772,45 @@ func _keepsakes() -> void:
 		item.hide()
 
 
+func _window_crafts() -> void:
+	add_child(_chime)
+	_chime.position = Vector3(-2.49,2.47,-4.05)
+	_disc(_chime,Vector3.DOWN*0.14,0.008,0.28,"ae6948")
+	for i in 5:
+		_disc(_chime,Vector3.DOWN*(0.28+i*0.037),0.08+sin(i*0.41)*0.094,0.04,
+			["f2a045","70b6b2","3c999c","ffe6a0","277c82"][i])
+	for i in 2:
+		var knot := _tail if i else Node3D.new()
+		_chime.add_child(knot)
+		knot.position.y = -0.44
+		_disc(knot,Vector3.DOWN*0.1,0.006,0.2,"c38242")
+		_panel(knot,Vector3.DOWN*0.38,Vector3(0.112,0.36,0.012),"fff1ac" if i else "ff8262")
+		for k in 3:
+			_panel(knot,Vector3(0, -0.27-k*0.067, 0.009),Vector3(0.045,0.03,0.007),"bf4734" if i else "ffe4ac").rotation.z = k*0.45
+	add_child(_pinwheel)
+	_pinwheel.position = Vector3(-3.96,0.97,-4.29)
+	_disc(_pinwheel,Vector3.UP*0.066,0.102,0.128,"e88d5a")
+	_disc(_pinwheel,Vector3.UP*0.125,0.117,0.045,"ffd789")
+	_disc(_pinwheel,Vector3.UP*0.335,0.013,0.52,"957353")
+	_pinwheel.add_child(_rotor)
+	_rotor.position = Vector3(0,0.608,0.039)
+	for i in 4:
+		var wing := Node3D.new()
+		_rotor.add_child(wing)
+		wing.rotation.z = i*PI*0.5
+		_panel(wing,Vector3(-0.046,0.112,0),Vector3(0.118,0.218,0.015),["f77151","ffa53a","6cc1c1","fff2ae"][i]).rotation = Vector3(0,0.52,0.43)
+	_disc(_rotor,Vector3(0,0,0.035),0.048,0.05,"f5b33c").rotation.x = PI/2
+
+
+func breeze(delta: float) -> void:
+	if not _chime.visible:
+		return
+	_wind += delta
+	_chime.rotation.z = sin(_wind*2.2)*0.09+sin(_wind*3.74)*0.064
+	_tail.rotation.z = 0.38+sin(_wind*3.15)*0.16
+	_rotor.rotation.z -= delta*(1.64+1.44*sin(_wind*1.1))
+
+
 func set_sleeping(index: int, value: bool) -> void:
 	covers[index].visible = value
 	if index==1:
@@ -759,6 +818,9 @@ func set_sleeping(index: int, value: bool) -> void:
 
 
 func show_stories(memory: Memory) -> void:
+	_chime.visible = memory.stories.seen.has("bell")
+	_tail.visible = memory.stories.seen.has("ribbons")
+	_pinwheel.visible = memory.stories.seen.has("mill")
 	_music_mark.visible = memory.stories.seen.has("encore")
 	_rest_mark.visible = not _music_mark.visible
 	for prop in keepsakes:
@@ -766,6 +828,7 @@ func show_stories(memory: Memory) -> void:
 
 
 func apply_memory(memory: Memory) -> void:
+	house.sync(memory.house)
 	covered.visible = memory.has_plate()
 	show_stories(memory)
 	_bookmark.visible = memory.page>0
@@ -824,7 +887,7 @@ func _lighting(i: int) -> void:
 	shade.emission = Color("ffc478")
 	shades.append(shade)
 	if i==0 or i==2:
-		var lamp := _item("floor_lamp",at.x,at.z,0,Vector3(0.46,1.55,0.46))
+		var lamp := _item("floor_lamp",at.x,at.z,0,Vector3(0.46,1.55,0.46),"lamp%d" % i)
 		for part: MeshInstance3D in lamp.find_children("*","MeshInstance3D",true,false):
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for index in part.mesh.get_surface_count():

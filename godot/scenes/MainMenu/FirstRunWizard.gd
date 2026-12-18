@@ -3,10 +3,11 @@ extends Control
 
 ## 首次启动配置向导:三步把"没有模型"的新用户带到能对话。
 ## 步骤1 欢迎 → 步骤2 配置(预设四选 + 免保存直测连接) → 步骤3 完成。
-## 骨架照 SettingsPanel._build_shell 的"实心 scrim + 居中卡片 + 入场 tween"
-## 模式复刻;测试/保存走 CompanionCore 既有端点,Key 只进 DPAPI 持久化。
+const Paper := preload("res://scripts/ui/MorningPaper.gd")
+const Ink := preload("res://scenes/SharedHome/HomeInk.gd")
 
 signal wizard_completed
+signal cancelled
 
 const PRESETS := {
 	"OpenAI": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
@@ -15,7 +16,7 @@ const PRESETS := {
 	"自定义": {},
 }
 
-const CARD_SIZE := Vector2(620, 460)
+const CARD_SIZE := Vector2(654, 462)
 
 var _scrim: ColorRect
 var _card: PanelContainer
@@ -29,6 +30,7 @@ var _key_visibility_button: Button
 var _test_button: Button
 var _test_status: Label
 var _testing := false
+var _saving := false
 var _last_test_passed := false
 
 
@@ -50,6 +52,9 @@ func open_wizard() -> void:
 	_rebuild_step()
 	visible = true
 	_apply_panel_style()
+	if Paper.still():
+		modulate.a = 1.0
+		return
 	modulate.a = 0.0
 	_card.pivot_offset = _card.size / 2.0
 	_card.scale = Vector2(0.97, 0.97)
@@ -59,16 +64,19 @@ func open_wizard() -> void:
 
 
 func close_wizard() -> void:
-	var tween := create_tween()
-	tween.tween_property(self, "modulate:a", 0.0, 0.18)
-	await tween.finished
+	if is_instance_valid(_api_key_input):
+		_api_key_input.clear()
+	if not Paper.still():
+		var tween := create_tween()
+		tween.tween_property(self, "modulate:a", 0.0, 0.18)
+		await tween.finished
 	visible = false
 
 
 func _build_shell() -> void:
 	_scrim = ColorRect.new()
 	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_scrim.color = Color(str(ThemeMgr.get_current_theme_data().bg))
+	_scrim.color = Color(Paper.INK,0.42)
 	_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_scrim)
 
@@ -100,48 +108,65 @@ func _build_step_content() -> void:
 
 func _rebuild_step() -> void:
 	for child in _step_container.get_children():
+		_step_container.remove_child(child)
 		child.queue_free()
 	match _step:
 		1: _build_step_welcome()
 		2: _build_step_configure()
 		3: _build_step_done()
 	_apply_panel_style()
+	Paper.unfold(_step_container)
 
 
-func _step_header() -> Label:
-	var header := Label.new()
-	match _step:
-		1: header.text = "欢迎来到春日庭院"
-		2: header.text = "配置对话模型"
-		_: header.text = "一切就绪"
-	header.add_theme_font_size_override("font_size", 22)
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_color_override(
-		"font_color", Color(ThemeMgr.get_current_theme_data().primary)
-	)
-	_step_container.add_child(header)
+func _unhandled_key_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		if _step==3:
+			_on_start_experience_pressed()
+		elif _step==2:
+			_on_back_pressed()
+		else:
+			_cancel()
+
+
+func _step_header() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",12)
+	_step_container.add_child(row)
+	var mark := TextureRect.new()
+	mark.texture = [Ink.POST,Ink.RADIO,Ink.SPROUT][_step-1]
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(52,52)
+	row.add_child(mark)
+	var title := Label.new()
+	title.text = ["选择对话服务","连接对话模型","准备好回家了"][_step-1]
+	title.add_theme_font_override("font",Paper.HAND)
+	title.add_theme_font_size_override("font_size",30)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
 	var steps := Label.new()
-	steps.text = "步骤 %d / 3" % _step
-	steps.add_theme_font_size_override("font_size", 12)
-	steps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	steps.add_theme_color_override(
-		"font_color", Color(ThemeMgr.get_current_theme_data().secondary, 0.8)
-	)
-	_step_container.add_child(steps)
-	return header
+	steps.text = "模型设置    %d / 3" % _step
+	steps.add_theme_font_override("font",Ink.Pen)
+	steps.add_theme_font_size_override("font_size",17)
+	row.add_child(steps)
+	var rule := Paper.Rule.new()
+	rule.tint = Color(ThemeMgr.get_current_theme_data().text,0.2)
+	_step_container.add_child(rule)
 
 
 func _build_step_welcome() -> void:
 	_step_header()
 	var intro := Label.new()
-	intro.text = "和小玲、小奈、汐汐对话需要一个 OpenAI-compatible 聊天模型。\n只需配置一次,密钥由当前 Windows 用户的 DPAPI 加密保存,\n不会写进游戏目录,也不会在界面上回显。"
-	intro.add_theme_font_size_override("font_size", 13)
-	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro.text = "选择兼容 OpenAI 的服务。测试时会向所选服务发出请求，远程服务可能收费。\n密钥由当前 Windows 用户加密保存，不会写进游戏目录。"
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size",17)
+	intro.add_theme_font_override("font",Ink.Pen)
 	_step_container.add_child(intro)
 	_step_container.add_child(_spacer())
 	var presets_row := HBoxContainer.new()
 	presets_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	presets_row.add_theme_constant_override("separation", 8)
+	presets_row.add_theme_constant_override("separation", 12)
 	_step_container.add_child(presets_row)
 	for preset_name in PRESETS:
 		var button := Button.new()
@@ -153,7 +178,14 @@ func _build_step_welcome() -> void:
 		presets_row.add_child(button)
 	_apply_preset_button_styles(presets_row)
 	_step_container.add_child(_spacer())
-	_step_container.add_child(_nav_row(["下一步 →"], [_on_next_pressed]))
+	_step_container.add_child(_nav_row(["返回引导","下一步"], [_cancel, _on_next_pressed]))
+
+
+func _cancel() -> void:
+	if _testing or _saving:
+		return
+	cancelled.emit()
+	close_wizard()
 
 
 func _build_step_configure() -> void:
@@ -193,7 +225,7 @@ func _build_step_configure() -> void:
 	_api_key_input.text_changed.connect(func(_t: String) -> void: _clear_test_status())
 	key_row.add_child(_api_key_input)
 	_key_visibility_button = Button.new()
-	_key_visibility_button.text = "👁"
+	_key_visibility_button.text = "显示"
 	_key_visibility_button.tooltip_text = "显示/隐藏密钥"
 	_key_visibility_button.custom_minimum_size = Vector2(34, 34)
 	_key_visibility_button.pressed.connect(_on_key_visibility_pressed)
@@ -207,18 +239,18 @@ func _build_step_configure() -> void:
 	test_row.add_theme_constant_override("separation", 10)
 	_step_container.add_child(test_row)
 	_test_button = Button.new()
-	_test_button.text = "🔌 测试连接"
+	_test_button.text = "测试连接"
 	_test_button.custom_minimum_size = Vector2(128, 36)
 	_test_button.pressed.connect(_on_test_pressed)
 	test_row.add_child(_test_button)
 	_test_status = Label.new()
-	_test_status.add_theme_font_size_override("font_size", 12)
+	_test_status.add_theme_font_size_override("font_size", 15)
 	_test_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_test_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	test_row.add_child(_test_status)
 
 	_step_container.add_child(_spacer())
-	_step_container.add_child(_nav_row(["← 上一步", "完成 →"], [_on_back_pressed, _on_finish_pressed]))
+	_step_container.add_child(_nav_row(["上一步", "测试并保存"], [_on_back_pressed, _on_finish_pressed]))
 	_apply_input_styles()
 
 
@@ -231,12 +263,12 @@ func _build_step_done() -> void:
 	check.add_theme_color_override("font_color", ThemeMgr.semantic("success"))
 	_step_container.add_child(check)
 	var done := Label.new()
-	done.text = "连接成功!现在就能和小玲、小奈、汐汐对话了。\n祝你在春日庭院住得愉快。"
-	done.add_theme_font_size_override("font_size", 14)
+	done.text = "模型已连接并保存。\n现在可以回到引导，选择小家的对话方式。"
+	done.add_theme_font_size_override("font_size", 18)
 	done.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_step_container.add_child(done)
 	_step_container.add_child(_spacer())
-	_step_container.add_child(_nav_row(["开始体验 →"], [_on_start_experience_pressed]))
+	_step_container.add_child(_nav_row(["返回引导"], [_on_start_experience_pressed]))
 
 
 # ── 交互 ─────────────────────────────────────────────
@@ -247,6 +279,7 @@ func _on_preset_pressed(preset_name: String, button: Button) -> void:
 	for sibling in button.get_parent().get_children():
 		if sibling is Button:
 			(sibling as Button).button_pressed = sibling == button
+	_apply_preset_button_styles(button.get_parent())
 	_clear_test_status()
 
 
@@ -260,7 +293,7 @@ func _apply_preset(preset_name: String) -> void:
 
 func _on_key_visibility_pressed() -> void:
 	_api_key_input.secret = not _api_key_input.secret
-	_key_visibility_button.text = "👁" if _api_key_input.secret else "🙈"
+	_key_visibility_button.text = "显示" if _api_key_input.secret else "隐藏"
 
 
 func _clear_test_status() -> void:
@@ -272,13 +305,15 @@ func _clear_test_status() -> void:
 
 
 func _on_test_pressed() -> void:
+	if _saving:
+		return
 	await _run_draft_test()
 
 
 func _run_draft_test() -> bool:
 	"""免保存直测:用表单当前值打一次真实诊断,返回是否通过。"""
 	if _testing:
-		return _last_test_passed
+		return false
 	var base_url := _base_url_input.text.strip_edges()
 	var model := _model_input.text.strip_edges()
 	var api_key := _api_key_input.text.strip_edges()
@@ -324,11 +359,15 @@ func _on_next_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
+	if _testing or _saving:
+		return
 	_step = 1
 	_rebuild_step()
 
 
 func _on_finish_pressed() -> void:
+	if _testing or _saving:
+		return
 	# 完成前强制跑一次免保存直测并通过——避免把坏配置固化进 DPAPI。
 	var base_url := _base_url_input.text.strip_edges()
 	var model := _model_input.text.strip_edges()
@@ -336,16 +375,26 @@ func _on_finish_pressed() -> void:
 	if base_url.is_empty() or model.is_empty():
 		_set_test_status("请先填写 Base URL 和模型名", false)
 		return
+	_saving = true
+	for input in [_base_url_input,_model_input,_api_key_input]:
+		input.editable = false
 	var passed := await _run_draft_test()
 	if not passed:
+		_saving = false
+		for input in [_base_url_input,_model_input,_api_key_input]:
+			input.editable = true
 		return
 	var result: Dictionary = await CompanionCore.configure_provider(
 		base_url, model, api_key
 	)
+	_saving = false
 	if bool(result.get("ok", false)):
+		_api_key_input.clear()
 		_step = 3
 		_rebuild_step()
 	else:
+		for input in [_base_url_input,_model_input,_api_key_input]:
+			input.editable = true
 		_set_test_status("保存失败: " + str(result.get("message", "")), false)
 
 
@@ -377,63 +426,30 @@ func _nav_row(labels: Array, callbacks: Array) -> HBoxContainer:
 
 
 func _apply_preset_button_styles(row: HBoxContainer) -> void:
-	var data := ThemeMgr.get_current_theme_data()
-	for child in row.get_children():
-		if child is Button:
-			var button := child as Button
-			var active := button.button_pressed
-			button.add_theme_color_override(
-				"font_color",
-				Color(str(data.primary)) if active else Color(str(data.text))
-			)
-			var style := StyleBoxFlat.new()
-			style.set_corner_radius_all(28)
-			style.content_margin_left = 12.0
-			style.content_margin_right = 12.0
-			style.bg_color = (
-				Color(str(data.primary), 0.16) if active
-				else Color(str(data.bg), 0.0)
-			)
-			if active:
-				style.border_color = Color(str(data.primary), 0.9)
-				style.set_border_width_all(1)
-			button.add_theme_stylebox_override("normal", style)
-			button.add_theme_stylebox_override("hover", style)
-			button.add_theme_stylebox_override("pressed", style)
+	for button in row.get_children():
+		Paper.pill(button,button.button_pressed,true,ThemeMgr.get_current_theme_data().is_dark)
 
 
 func _apply_nav_style(row: HBoxContainer) -> void:
-	var data := ThemeMgr.get_current_theme_data()
-	for child in row.get_children():
-		if child is Button:
-			var button := child as Button
-			button.add_theme_font_size_override("font_size", 14)
-			button.add_theme_color_override(
-				"font_color",
-				Color(str(data.bg)) if bool(data.is_dark) else Color.WHITE
-			)
-			var style := StyleBoxFlat.new()
-			style.set_corner_radius_all(28)
-			style.bg_color = Color(str(data.primary))
-			style.content_margin_left = 18.0
-			style.content_margin_right = 18.0
-			button.add_theme_stylebox_override("normal", style)
-			button.add_theme_stylebox_override("hover", style)
-			button.add_theme_stylebox_override("pressed", style)
+	for button in row.get_children():
+		Paper.pill(button,button==row.get_child(-1),false,ThemeMgr.get_current_theme_data().is_dark)
 
 
 func _apply_input_styles() -> void:
 	var data := ThemeMgr.get_current_theme_data()
 	for input in [_base_url_input, _model_input, _api_key_input]:
-		if is_instance_valid(input):
-			(input as LineEdit).add_theme_font_size_override("font_size", 13)
+		input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		input.add_theme_font_size_override("font_size",16)
+		input.add_theme_stylebox_override("normal",Ink.paper(Color(data.text,0.065),18,16,8))
+		input.add_theme_color_override("font_color",Color(data.text))
+	Paper.pill(_key_visibility_button,false,true,data.is_dark)
+	Paper.pill(_test_button,false,true,data.is_dark)
 
 
 func _apply_panel_style() -> void:
 	var data := ThemeMgr.get_current_theme_data()
-	var style := StyleBoxFlat.new()
-	style.set_corner_radius_all(18)
-	style.bg_color = Color(str(data.bg)).lightened(0.035 if bool(data.is_dark) else -0.02)
-	style.border_color = Color(str(data.primary), 0.32)
-	style.set_border_width_all(1)
-	_card.add_theme_stylebox_override("panel", style)
+	var fill := Color("fffaf0") if ThemeMgr.current_theme_name=="haru" else Color(data.bg)
+	_card.add_theme_stylebox_override("panel",Ink.paper(fill,26))
+	for label in _step_container.find_children("*","Label",true,false):
+		if not label.has_theme_color_override("font_color"):
+			label.add_theme_color_override("font_color",Color(data.text))

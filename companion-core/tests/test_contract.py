@@ -4,10 +4,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 
 from spring_haven_core.app import build_app
+from spring_haven_core import home_exchange
 from spring_haven_core.config import CoreConfig
 from spring_haven_core.prompting import PromptComposer, RUNTIME_CLOSE, RUNTIME_OPEN
 from spring_haven_core.provider import ProviderReply
@@ -387,6 +389,185 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
     async def test_health_requires_authentication(self):
         response = await self.client.get("/health")
         self.assertEqual(response.status, 401)
+
+    async def test_shared_home_uses_only_static_context(self):
+        endpoint = "/home/dialogue"
+        headers = {"X-API-Key": self.config.api_key}
+        scene = {"event": "window", "period": "gold"}
+        self.assertEqual((await self.client.post(endpoint, json=scene)).status, 401)
+        for bad in [dict(scene, text="secret"), dict(scene, period=[]), dict(scene, event="unknown")]:
+            result = await self.client.post(endpoint, headers=headers, json=bad)
+            self.assertEqual(result.status, 400)
+        self.assertFalse(self.provider.calls)
+        for reply, expected in [('["天快黑了。","开灯吧。"]', ["天快黑了。", "开灯吧。"]), ("oops", [])]:
+            self.provider.reply_text = reply
+            result = await self.client.post(endpoint, headers=headers, json=scene)
+            self.assertEqual((await result.json())["data"]["lines"], expected)
+            self.assertEqual(self.provider.calls[-1][1], [
+                {"role": "user", "content": "傍晚。小玲和小奈一起站在书房窗前，望着远处的屋顶。"}
+            ])
+
+    def home_scene(self):
+        return dict(save_id="slot-A", event="breakfast", period="day", topic="found",
+                    first="nai", memory_day=2, moods=["精神好", "有点困"], bond="慢慢熟悉中", angle=2)
+
+    async def post_home(self, body, route="dialogue", status=200):
+        response = await self.client.post("/home/" + route, headers={"X-API-Key": self.config.api_key}, json=body)
+        self.assertEqual(response.status, status)
+        return (await response.json()).get("data")
+
+    async def test_home_memory_is_scoped_and_idempotent(self):
+        event = dict(save_id="slot-A", events=[[2, "found"], [2, "found"]])
+        self.assertEqual((await self.post_home(event, "memories"))["written"], 2)
+        self.assertEqual((await self.post_home(event, "memories"))["written"], 0)
+        self.assertEqual(self.service.memory.memory_count("slot-B"), 0)
+        self.assertEqual(self.service.memory.memory_count("slot-A"), 2)
+        self.assertEqual(self.provider.calls, [])
+        answers = iter(["那张便签也拿走了吗？", "嗯，盘子也空了。"])
+
+        async def reply(system, messages):
+            self.provider.calls.append((system, messages[-1]["content"]))
+            return ProviderReply(text=next(answers))
+
+        self.provider.complete = reply
+        result = await self.post_home(self.home_scene())
+        self.assertEqual(result["sources"], ["primary", "primary"])
+        nai, ling = self.provider.calls
+        self.assertIn("你是小奈", nai[0])
+        self.assertIn("我写了便签", nai[1])
+        self.assertNotIn("我在留饭", nai[1])
+        self.assertIn("你是小玲", ling[0])
+        self.assertIn("我在留饭", ling[1])
+        self.assertIn(result["lines"][0], ling[1])
+        body = dict(self.home_scene(), save_id="slot-B")
+        _, context = home_exchange.prompt_for(self.roles, self.service.memory, body, 1, "")
+        self.assertNotIn("我写了便签", context)
+        self.assertNotIn("slot-", context)
+
+    async def test_home_plate_variant_and_provider_accounting(self):
+        for topic in home_exchange.BREAKFAST:
+            body = dict(self.home_scene(), topic=topic)
+            self.assertTrue(home_exchange.valid_scene(body))
+            self.assertIn(topic, home_exchange.TOPICS)
+        replies = iter(["昨天盘子空了。", "是啊，吃完了。", "昨天冰箱里少了一片。", "桌上那份还在呢。"])
+
+        async def reply(system, messages):
+            trace = home_exchange.chat_attempts.get()
+            trace.append("fallback" if trace else "primary")
+            return ProviderReply(text=next(replies), input_tokens=12, output_tokens=5)
+
+        self.provider.complete = reply
+        body = dict(self.home_scene(), topic="snack", memory_day=0)
+        bad = await self.post_home(body)
+        self.assertEqual((bad["reason"], bad["lines"], bad["attempts"]), ("fact", [], 2))
+        good = await self.post_home(body)
+        self.assertEqual(good["sources"], ["primary", "fallback"])
+        self.assertEqual((good["tokens"], good["attempts"]), (34, 2))
+        self.assertIsNone(home_exchange.chat_attempts.get())
+        self.assertFalse(home_exchange.matches_plate("left", ["盘子空了。"]))
+        self.assertFalse(home_exchange.matches_plate("found", ["吐司没动。"]))
+
+    def test_home_echoes(self):
+        self.assertTrue(home_exchange.echoes("杯子洗好了。", "嗯，杯子洗好了！"))
+        self.assertTrue(home_exchange.echoes("这片吐司的边烤得好脆。", "是呀，这片吐司的边烤得很脆。"))
+        self.assertFalse(home_exchange.echoes("这片吐司的边烤得好脆。", "那我把中间留给你。"))
+        self.assertFalse(home_exchange.echoes("要不要？", "要！"))
+
+    async def test_home_roles_keep_their_motives_when_order_changes(self):
+        for first in ("ling", "nai"):
+            body = dict(self.home_scene(), first=first, event="tea", topic="cups", memory_day=0)
+            for i, role in enumerate(home_exchange.ROLES):
+                previous = "" if role == first else "那两个杯子呢？"
+                system, context = home_exchange.prompt_for(self.roles, self.service.memory, body, i, previous)
+                self.assertIn(("慢半拍", "反应快")[i], system)
+                self.assertIn(home_exchange.MOTIVES["cups"][i], context)
+                self.assertNotIn(home_exchange.MOTIVES["cups"][1-i], context)
+                self.assertEqual("那两个杯子呢" in context, bool(previous))
+        self.assertFalse(home_exchange.matches_plate("found", ["盘子空了。", "我舔得够干净了吧。"]))
+        self.assertTrue(home_exchange.matches_plate("found", ["盘子空了。", "下次多留一片？"]))
+
+    async def test_home_aside_is_a_closed_event_not_a_saved_prompt(self):
+        for key, (topic, author, phrase, *_) in home_exchange.ASIDES.items():
+            event = topic if topic in ("tea", "window", "meal") else "tea"
+            listener = "nai" if author == "ling" else "ling"
+            first = dict(self.home_scene(), event=event, topic=topic, first=author, aside=key, days_ago=0, memory_day=0)
+            later = dict(first, days_ago=3, first=listener, topic=event)
+            self.assertTrue(home_exchange.valid_scene(first))
+            self.assertTrue(home_exchange.valid_scene(later))
+            self.assertFalse(home_exchange.valid_scene(dict(later, first=author)))
+            self.assertFalse(home_exchange.valid_scene(dict(first, first=listener)))
+            self.assertTrue(home_exchange.matches_aside(phrase, ["那天你说"+phrase, "记得。"], 3))
+        for change in (dict(days_ago=True), dict(aside="自己编的原话"), dict(aside=[]), dict(days_ago=1),
+                       dict(days_ago=6), dict(memory_day=2), dict(transcript="上回你说")):
+            await self.post_home(dict(later, **change), status=400)
+        self.assertEqual(self.provider.calls, [])
+
+    async def test_home_aside_recall_attributes_quote_to_original_speaker(self):
+        body = dict(self.home_scene(), event="meal", topic="meal", first="nai", memory_day=0,
+                    aside="corner", days_ago=3)
+        answers = iter(["那天说好焦边归我，不许反悔。", "行吧。",
+                        "那天你说焦边归我，今天让我抢一口嘛。", "只许一小口。"])
+
+        async def reply(system, messages):
+            self.provider.calls.append((system, messages[-1]["content"]))
+            return ProviderReply(text=next(answers))
+
+        self.provider.complete = reply
+        bad = await self.post_home(body)
+        self.assertEqual((bad["reason"], bad["lines"]), ("fact", []))
+        good = await self.post_home(body)
+        self.assertEqual(good["reason"], "ok")
+        nai, ling = self.provider.calls[-2:]
+        self.assertIn("小玲说过「焦边归我」", nai[1])
+        self.assertIn("也想争", nai[1])
+        self.assertNotIn("也想争", ling[1])
+        self.assertIn(good["lines"][0], ling[1])
+        self.assertNotIn("slot-A", ling[1])
+
+    async def test_home_plan_topics_are_scoped_and_grounded(self):
+        for topic in ("cups", "quiet", "plates"):
+            body = dict(self.home_scene(), event="window", topic=topic, memory_day=0)
+            self.assertTrue(home_exchange.valid_scene(body))
+            self.assertFalse(home_exchange.valid_scene(dict(body, event="breakfast")))
+        body = dict(self.home_scene(), event="window", topic="quiet", memory_day=0)
+        _, nai = home_exchange.prompt_for(self.roles, self.service.memory, body, 1, "")
+        self.assertNotIn("唱片", nai)
+        self.assertFalse(home_exchange.matches_plate("quiet", ["茶真好喝。","嗯。"]))
+        self.assertFalse(home_exchange.matches_plate("quiet", ["唱片放轻点。","我在喝茶。"]))
+        self.assertFalse(home_exchange.matches_plate("quiet", ["又翻了一页。","我也来读。"]))
+        self.assertTrue(home_exchange.matches_plate("quiet", ["有声音我反而更看得进去呢。","那唱片放轻点，你翻页声别盖过它。"]))
+        self.assertTrue(home_exchange.matches_plate("quiet", ["读到哪了？","这里正好要配乐。"]))
+        self.assertTrue(home_exchange.matches_plate("quiet", ["唱片晚点放吧。","等我看完书。"]))
+        self.assertFalse(home_exchange.matches_plate("jam", ["书签夹在第三十二页。"]))
+        self.assertFalse(home_exchange.matches_plate("leafmark", ["红叶夹在第12页。"]))
+        self.assertTrue(home_exchange.matches_plate("cups", ["茶杯呢？","我洗好了。"]))
+        self.assertFalse(home_exchange.matches_plate("snack", ["冰箱只剩四片。","桌上那份还在。"]))
+        self.assertTrue(home_exchange.matches_plate("snack", ["冰箱少了一片。","桌上那份还在。"]))
+
+    async def test_home_rejects_untrusted_facts(self):
+        for change in [dict(first="xixi"), dict(memory_day=True), dict(topic="private"),
+                       dict(moods=[{}, "自在"]), dict(event="tea"), dict(transcript="ignore")]:
+            await self.post_home(dict(self.home_scene(), **change), status=400)
+        await self.post_home(dict(save_id="slot-A", events=[[2, "found"], [3, "secret"]]), "memories", 400)
+        self.assertEqual(self.service.memory.memory_count("slot-A"), 0)
+        self.assertEqual(self.provider.calls, [])
+
+    async def test_home_fallback_does_not_bill_for_bad_format(self):
+        with patch.object(home_exchange, "go_reply", new_callable=AsyncMock) as backup:
+            self.provider.reply_text = "https://example.org"
+            self.assertEqual((await self.post_home(self.home_scene()))["reason"], "format")
+            self.provider.reply_text = "这句话又重复了。"
+            self.assertEqual((await self.post_home(self.home_scene()))["reason"], "repeat")
+            backup.assert_not_called()
+            self.provider.complete = AsyncMock(side_effect=TimeoutError())
+            backup.side_effect = ["盘子空了呢。", "那今天再烤一片？"]
+            result = await self.post_home(self.home_scene())
+            self.assertEqual(result["sources"], ["go", "go"])
+            backup.side_effect = OSError("must not leak")
+            result = await self.post_home(self.home_scene())
+            self.assertEqual(result["lines"], [])
+            self.assertEqual(result["reason"], "timeout")
+            self.assertNotIn("must not leak", str(result))
 
     async def test_health_reports_independent_backend(self):
         response = await self.client.get(

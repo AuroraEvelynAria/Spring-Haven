@@ -13,6 +13,13 @@ var _bed_side := 0
 var _bent := Node3D.new()
 var _bite := Node3D.new()
 var _sitting := false
+var _glance := 0.0
+var _yaw := 0.0
+var _tired := 0.0
+var _breath := 0.0
+var _blink_due := 2.1
+var _blink := 0.0
+var _before_reach := {}
 
 
 func setup(ling: bool) -> void:
@@ -33,6 +40,7 @@ func setup(ling: bool) -> void:
 	scale = Vector3.ONE * (0.73 if ling else 0.76)
 	_standing = transform
 	_bed_side = 0 if ling else 1
+	_blink_due += _bed_side*1.26
 	for sign_x in [-1, 1]:
 		var cup := Plan.mug()
 		cup.position = Vector3(sign_x*0.16, 1.38, 0.395)
@@ -45,7 +53,50 @@ func watering_grip() -> Vector3:
 	return arms[0].to_global(Vector3(0.074,0.224,0.32))
 
 
+func cup_grip(i: int) -> Vector3:
+	return arms[i].to_global(Vector3(0.074*(1-2*i),0.148,0.414))
+
+
+# 茶几比手腕低，先屈膝俯身。给下一帧保留原来的摆臂姿势，避免反复拉长。
+func reach_to(i: int, at: Vector3, weight: float) -> void:
+	var arm := arms[i]
+	if not _before_reach.has(i):
+		_before_reach[i] = arm.basis
+	var hand := arm.basis*Vector3(0.074*(1-2*i),0.224,0.32)
+	var target := to_local(at)-arm.position
+	if weight<=0.0 or target.length()<0.01:
+		return
+	var turn := Quaternion(hand.normalized(),target.normalized())
+	var extension := clampf(target.length()/hand.length(),0.86,1.65)
+	arm.basis = Basis(Quaternion.IDENTITY.slerp(turn,weight))*arm.basis
+	arm.scale *= lerpf(1.0,extension,weight)
+
+
+func glance_at(point: Vector3) -> void:
+	var toward := to_local(point)
+	_yaw = clampf(atan2(toward.x,toward.z),-0.78,0.78)
+	_glance = 1.55
+
+
+func stretch() -> void:
+	_tired = 2.65
+
+
+func find_bookmark(seconds: float) -> void:
+	var pause := smoothstep(0.04,0.61,seconds)*(1.0-smoothstep(1.25,2.04,seconds))
+	head.rotation.z += 0.26*pause
+	head.rotation.x += 0.13*pause
+	book.rotation.x += 0.18*pause
+	book.position.y += 0.05*pause
+	var flip := smoothstep(1.88,2.78,seconds)
+	page.visible = flip>0.0 and flip<1.0
+	page.rotation.z = lerpf(0.24,PI-0.24,flip)
+
+
 func pose(delta: float, speed: float, action: String) -> void:
+	for i in _before_reach:
+		arms[i].basis = _before_reach[i]
+	_before_reach.clear()
 	if _sitting:
 		stand()
 	_clock += delta
@@ -53,7 +104,21 @@ func pose(delta: float, speed: float, action: String) -> void:
 	if asleep and _bed_time==0:
 		_bed_pose = global_transform
 	_bed_time = move_toward(_bed_time,1.0 if asleep else 0.0,delta*0.95)
-	var shut := _bed_time>0.48 or fmod(_clock+_bed_side*1.41,4.3)<0.115
+	_breath = sin(_clock*(2.13+_bed_side*0.26)+_bed_side*1.2)
+	_glance = maxf(0,_glance-delta)
+	_tired = maxf(0,_tired-delta)
+	if action in ["sleep","greet","wash","collect","tray","carry","talk","sip","hang","sweep","water"]:
+		_glance = 0.0
+	if action not in ["rest","desk","leaf","bloom","music"] or speed>0.12:
+		_tired = 0.0
+	var stretch_weight := smoothstep(0.0,0.86,_tired)*(1.0-smoothstep(1.7,2.65,_tired))
+	_blink_due -= delta
+	if _blink_due<=0.0:
+		_blink = 0.14
+		_blink_due = 3.55+1.17*sin(_clock*0.68+_bed_side)
+	_blink = maxf(0.0,_blink-delta)
+	var shut := _bed_time>0.48 or _blink>0 or stretch_weight>0.66
+	head.position.y = 1.84+0.012*_breath
 	for i in 2:
 		eyes[i].scale.y = 0.012 if shut else 0.083
 		eyes[i].scale.x = 0.077 if shut else 0.049
@@ -96,6 +161,14 @@ func pose(delta: float, speed: float, action: String) -> void:
 		position.y += 0.036*absf(sin(_clock*7.6))
 	elif action=="nod":
 		head.rotation.x = 0.12+0.21*sin(_clock*6.5)
+	var glance := smoothstep(0.0,0.54,_glance)*(1.0-smoothstep(1.12,1.55,_glance))
+	head.rotation.y = lerpf(head.rotation.y,_yaw,glance)
+	head.rotation.x = lerpf(head.rotation.x,0.21*(1.0-smoothstep(0.0,0.31,absf(_glance-0.79))),glance)
+	head.rotation.z += glance*0.11*(1-2*_bed_side)
+	head.rotation.x = lerpf(head.rotation.x,-0.35,stretch_weight)
+	head.rotation.z -= stretch_weight*0.15*(1-2*_bed_side)
+	if action=="collect":
+		head.rotation.x = 0.38
 	book.visible = reading
 	book.position = Vector3(0,1.525,0.33)
 	book.rotation.x = -0.82
@@ -107,10 +180,16 @@ func pose(delta: float, speed: float, action: String) -> void:
 		legs[i].rotation.x = step * 0.61 * side
 		arms[i].scale.z = 1.0
 		var rest := 1.94 - step * 0.38 * side
-		if reading or tea:
+		if action=="collect":
+			rest = 0.18
+		elif reading or tea:
 			rest = -0.34*sip
 		elif action=="tray":
 			rest = 0.30+0.018*step
+		elif action=="hang":
+			rest = -0.71+0.47*sin(_clock*3.1+i*0.65)
+		elif action=="sweep":
+			rest = 0.65+0.31*sin(_clock*6.0+i*0.21)
 		elif action=="wash":
 			rest = 0.53+0.23*sin(_clock*7+i*1.2)
 		elif action=="water":
@@ -123,6 +202,8 @@ func pose(delta: float, speed: float, action: String) -> void:
 			rest = 0.28
 		elif (talking or action=="laugh") and i==1:
 			rest = 0.15 + sin(_clock*6.0)*0.31
+		rest = lerpf(rest,-0.98 if i==_bed_side else -0.65,stretch_weight)
+		arms[i].rotation.z = side*(-0.46*stretch_weight)
 		arms[i].rotation.x = lerpf(arms[i].rotation.x,rest,minf(1,delta*9))
 		_cups[i].visible = tea and (action == "carry" or i==0)
 		# 杯子跟随手腕，在走路、举杯、放下之间过渡时也保持接触。

@@ -56,7 +56,7 @@ func _run() -> void:
 	_check(not editor.visible and not editor.is_processing_input(), "新家应独占画面和输入")
 	_check(life.ready_to_live and life.agents.size()==2 and life.visits==[1,1], "两人的开场活动")
 	_check(root.get_camera_3d()==home.overview, "打开俯视相机")
-	_check(home.dialogue._child.is_empty(), "关闭联网后不应启动对话服务")
+	_check(home.dialogue.requests==0, "关闭联网后不应启动对话服务")
 	var map := life._nav_map
 	var start: Vector3 = Plan.STATIONS["tea"][0]
 	for job in Plan.STATIONS:

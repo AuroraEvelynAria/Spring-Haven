@@ -1,26 +1,25 @@
-
 <div align="center">
   <img src="https://github.com/user-attachments/assets/dc30093f-df9c-4ad8-9225-73855975d766" alt="Spring Haven" width="100%"/>
-  
+
   # 🌿 Spring Haven
-  
+
   <p>
-    <strong>Create characters. They live, remember, and miss you — even when you're offline.</strong>
+    <strong>They have plans of their own. There’s a place for you at the table.</strong>
   </p>
-  
+
   <p>
     <img src="https://img.shields.io/badge/status-alpha-FFA726?style=flat-square" alt="Status: Alpha"/>
     <img src="https://img.shields.io/badge/engine-Godot_4.7-478CBF?style=flat-square&logo=godotengine" alt="Engine"/>
     <img src="https://img.shields.io/badge/language-Python_3.11-3776AB?style=flat-square&logo=python" alt="Language"/>
     <a href="#-license"><img src="https://img.shields.io/badge/code_license-AGPL--3.0--or--later-8B8B8B?style=flat-square" alt="Code license: AGPL-3.0-or-later"/></a>
     <img src="https://img.shields.io/badge/adult_content-none-4CAF50?style=flat-square" alt="No Adult Content"/>
-    <img src="https://img.shields.io/badge/version-v0.6.0-2E7D32?style=flat-square" alt="Version: v0.6.0"/>
     <a href="https://deepwiki.com/AuroraEvelynAria/Spring-Haven"><img src="https://img.shields.io/badge/Ask-DeepWiki-6E56CF?style=flat-square" alt="Ask DeepWiki"/></a>
   </p>
-  
+
   <p>
     <a href="#-what-is-this">About</a> •
     <a href="#-features">Features</a> •
+    <a href="PROJECT.md">Design &amp; progress</a> •
     <a href="#-architecture">Architecture</a> •
     <a href="#-roadmap">Roadmap</a> •
     <a href="#-getting-started">Getting Started</a> •
@@ -32,198 +31,101 @@
 
 ## 💭 What is this?
 
-**Spring Haven** is a **local-first AI life simulator** — a sandbox where you create, customize, and live alongside AI characters that feel alive.
+**Spring Haven is a local-first AI life simulator.** Give a character a personality and a backstory, spend time talking with her, or leave the camera in the living room and watch two housemates with different routines get to know each other.
 
-These aren't scripted NPCs. They're characters with **persistent memory, physiological needs, and autonomous daily routines**. They eat when hungry, sleep when tired, wander when bored, and remember every word you've told them.
+In one playtest of **Shared Home** (双人小家), we took a little round table out of storage. Here’s what happened later that day.
 
-**You build their personalities. They build their lives. Even when you're not there.**
+| Day 2 · 17:28 | Day 2 · 20:45 |
+| --- | --- |
+| ![Nai reads beside the new round table in the evening sun](docs/images/shared-home-reading.png) | ![Ling stands by the lamplit table. A red leaf peeks out of the closed book.](docs/images/shared-home-bookmark.png) |
+| Nai stopped reading and left her book open on the table. | Ling slipped a red leaf between the pages and closed the book. Their journal gained a story called *A Little Autumn Between the Pages*. |
 
----
+Put the table away and they’ll use the coffee table instead. You can help turn the pages or just watch. **That’s the kind of AI life we want to build. You can join in at any moment, and the two of them have stories of their own.**
 
-## 🎯 What Makes This Different?
+[Design and progress](PROJECT.md) · [Shared Home controls and tests (Chinese)](INDOOR_ROOM_MVP_HANDOFF.md) · [Changelog](CHANGELOG.md)
 
-| | Spring Haven | Chatbots / AI Companions |
-|---|---|---|
-| **Characters** | Created and customized by **you** | Pre-defined, fixed |
-| **Memory** | Long-term with decay & semantic recall | Short-term context only |
-| **Life** | Eat, sleep, wander — **even when offline** | Only respond when you talk |
-| **World** | 3D space they physically live in | Text-only or 2D static |
-| **Data** | **Local-first**, you own everything | Cloud-dependent |
-| **Modding** | Steam Workshop for characters & worlds | Usually closed |
+> **Alpha, in development.** The screenshots and controls describe the Shared Home prototype in this source tree. Earlier playtest builds may lack these features. The in-game interface is in Chinese.
 
----
+## 🌱 Your first visit
+
+On first launch, watch a three-page story or press `Esc` to skip it. Set your display and sound preferences, keep **本地台词** (local dialogue) selected, then choose **回到双人小家** (enter Shared Home). No model key is required. Choose **初见引导** on the main menu to revisit the story or change your choices.
+
+| Try this | How to play |
+| --- | --- |
+| Watch a whole breakfast | Press `B` to jump to breakfast. Watch them cook, sit down, eat, wipe the table and wash up. Press `B` again to join, `E` to help when prompted and `X` to step away. |
+| Find your share | If you missed the toast, wait until they finish washing up and press `Y` to lift the cover. Read the back of the note and listen at breakfast tomorrow. |
+| Take a closer look | `Tab` switches between overhead and first person. Walk up to the fridge and press `I`, or click it from above. |
+| Make yourself at home | `Z` opens the furniture catalogue. Press `Enter` to save. Outside the editor, `U` opens the household log and `G` lets you help with a chore. |
+| Look back | `J` opens your journal, `K` shows their stories and `N` brings back the latest news from your time away. |
+
+**When you close the game**, Shared Home picks up on your next visit to the same journey. It catches up on routines and chores in whole minutes of real elapsed time, up to seven days per visit. Catch-up needs no background process and makes no model calls. If there’s news, the housemates will pick a story to tell you when they have a moment.
 
 ## ✨ Features
 
-### 🧠 Your Characters, Your Rules
+### Under one roof
 
-- **Create characters from scratch** — personas are plain Markdown files defining name, personality, backstory, voice, and appearance
-- **Customize their knowledge base** — a local RAG engine with role-scoped documents, embedding and rerank support
-- **Share your creations** with the community via Steam Workshop (planned)
-- **Visual character editor** (planned) — customize outfits, expressions, and animations
+- Four rooms on one floor. The window-side study, living room, kitchen with dining area and bedroom share a changing sky. Lights come on as someone enters a room at night. Walls block sight.
+- Ling sometimes leaves a light on for Nai, who reads late. The next morning, Nai might get up first to fry the eggs. Their bond develops independently of your relationship with each of them.
+- Move the dining table and its chairs, pendant light and dining spots move with it. The editor checks paths before saving and rebuilds navigation afterwards. The original single-room studio is still available.
 
-### 💬 Persistent Memory & Emotions
+### Conversation, characters and Heartloom
 
-- **Heartloom**, a local memory engine anchored to **virtual world time** — typed memories with natural decay, recall strengthening, and an **explorable memory network** where every link is explainable
-- **Facts, not just vibes**: an entity–claim layer tracks what she believes about the world (subject–predicate–object) and **revises beliefs** when reality changes — even "what she used to believe" stays auditable
-- **A consolidation ladder**: post-turn organizer → daily digests → nightly theme weaving → weekly reflections → a seasonal "who I am" summary — plus **deterministic milestones** unlocked as real memories
-- **Hybrid retrieval** (BGE-M3 embeddings + a local Chinese/English keyword index, re-ranked by a cross-encoder), and **hearsay tracking** — what a character only heard about is marked as second-hand knowledge, never narrated as lived experience
-- **Mood (PAD)** reacts to events and drifts back to baseline — the LLM only sees words, the 3D scene gets the numbers
-- Mood, stress, hunger, thirst, stamina, and menstrual cycles
-- **They'll miss you** — and send messages when they do
-
-### 🌍 A World They Live In
-
-- Autonomous daily routines — eating, drinking, resting, cooking, tending plants, dancing, socializing — **even when you're offline**
-- Optional **real-world weather** shapes their day: rainy days keep them indoors, sunny afternoons draw them out
-- 3D exploration scenes with autonomous navigation and obstacle avoidance (prototype)
-- **Open world editing** with GridMap-based tools (planned)
-
-### 💬 Active Communication
-
-- Characters talk to each other in the background
-- They initiate conversations — not just reply
-- Windows notifications for offline messages
-- **They observe and comment** on their environment
-
-### 🎙️ Voice Ready
-
-- Speech input and output through pluggable protocol adapters
-- **GPT-SoVITS, Voicebox, and CozyVoice** endpoints supported, plus any OpenAI-compatible voice API
-
-### 🔒 Local-First & AI Freedom
-
-- All data stays on your machine — no cloud dependency
-- **BYOK (Bring Your Own Key)**: any OpenAI-compatible endpoint — DeepSeek API, LM Studio, Ollama, and more
-- Independent **failover chains** for chat, vision, embedding, and rerank providers
-- API keys are **encrypted with Windows DPAPI** and never returned to the game after saving
-- No tracking, no telemetry
-- Privacy-first diagnostic bundle for bug reports — never includes chats or databases
-
-### 🧩 Steam Workshop & UGC (planned)
-
-- Share characters, worlds, and stories
-- Download community creations
-- Built-in world editor for custom maps
-
----
+- Choose **我的旅程** (My Journeys) from the main menu for open-ended conversation, voice and the memory graph. The local Companion Core manages proactive messages, life state and schedules.
+- [Heartloom](godot/docs/HeartloomMemory.md) organises memories by world time, marks second-hand accounts, revises outdated beliefs and consolidates long-term summaries. Optional embeddings and reranking complement local keyword search.
+- Edit the [role registry](companion-core/config/roles.example.json) and Markdown personas. Character Studio previews expressions and motion. The 2D stage supports layered portraits and an optional Live2D adapter with your own extension and models.
+- Speech input supports OpenAI-compatible transcription and Open-LLM-VTuber ASR. Speech output supports GPT-SoVITS and OpenAI-compatible endpoints, including [Voicebox](godot/docs/VoiceboxIntegration.md).
 
 ## 🏗️ Architecture
 
-┌─────────────────────────────────────────────────────────────┐  
-│ Godot 4.7 Client │  
-│ • 2D portrait stage / 3D exploration / chat UI │  
-│ • Heartloom memory graph / Life Lab / journey saves │  
-└────────────────────────┬────────────────────────────────────┘  
-│ Local HTTP REST (localhost + access key)  
-┌────────────────────────▼────────────────────────────────────┐  
-│ Companion Core (Python, self-contained) │  
-│ ┌──────────────┐ ┌──────────────┐ ┌──────────────────────┐ │  
-│ │ Chat & Role │ │ Heartloom │ │ RAG Knowledge │ │  
-│ │ Orchestration│ │ Memory (SQL) │ │ Base (local docs) │ │  
-│ └──────────────┘ └──────────────┘ └──────────────────────┘ │  
-│ ┌──────────────┐ ┌──────────────┐ ┌──────────────────────┐ │  
-│ │ Life │ │ AI Provider │ │ ASR / TTS │ │  
-│ │ Scheduler │ │ Failover │ │ Voice Adapters │ │  
-│ └──────────────┘ └──────────────┘ └──────────────────────┘ │  
-└────────────────────────┬────────────────────────────────────┘  
-│  
-┌────────────────────────▼────────────────────────────────────┐  
-│ Local Storage │  
-│ • SQLite (Memory, Knowledge) • JSON (Roles, Saves, Config) │  
-└─────────────────────────────────────────────────────────────┘
+| Component | Responsibility |
+| --- | --- |
+| [Godot 4.7 Shared Home](godot/scenes/SharedHome/) | Local rules handle routines, navigation, chores and story selection. Each journey has its own household journal, furniture, inventory and relationships. |
+| [Companion Core](companion-core/README.md) | Local Python service for journey conversations, role schedules, speech, knowledge retrieval and Heartloom. Memory and knowledge live in local SQLite databases. |
+| [Shared Home dialogue](godot/scenes/SharedHome/HomeDialogue.gd) | Local lines by default. With model dialogue enabled, the two residents can take turns at breakfast, over tea, by the window or over a snack. The second speaker hears the first line before replying. Press `F8` for the latest source, request counts and fallback reasons. |
 
----
+**The red leaf can now become a Heartloom memory.** With the local Core connected, Ling and Nai each remember their own side of four events in the same journey. These cover the toast you picked up, the leaf bookmark, the shirts on the line and the strawberry bookmarks they made peace over. This local sync also works in local dialogue mode. Recall in a journey chat depends on retrieval.
+
+If enabled, primary or backup models can receive character profiles, moods, the activity, relationship stage, relevant household events and the previous speaker’s line. Exchanges start at least 45 seconds apart. Late or failed replies give way to local lines. Shared Home saves fingerprints of recent lines for repetition checks.
+
+Saves stay on your machine. You can run a local model or configure remote services. Remote chat, voice, vision and retrieval send relevant request data to your chosen services and may incur charges. Windows DPAPI protects saved model keys. Please keep personal settings, keys and saves out of bug reports.
 
 ## 🎭 Included Example Characters
 
-To help you get started, Spring Haven includes two fully-realized example characters:
-
-- **小玲 (Suzune)** — A 21-year-old cat-girl, full name 春日铃音. Lazy, sharp and a little tsundere, but reliable and caring; she shows affection through short observations and light teasing.
-- **小奈 (Yukina)** — A 19-year-old rabbit-girl, full name 白濑雪奈. Frank, warm and quick to act; affectionate, but with her own plans, interests and boundaries.
-
-**These are just examples.** You can customize them, create your own characters from scratch, or download characters made by the community via Workshop.
-
----
+- **Ling (小玲, Suzune)** often shows affection through a little teasing. She does the washing and leaves a red leaf in Nai’s half-read book.
+- **Nai (小奈, Yukina)** promises herself one more page and reads late into the night. She carries the clean laundry over to the window to dry.
+- **Xixi (汐汐)** is soft-spoken and fond of seaside comparisons. She appears in the role registry and the 3D exploration scene. Ling and Nai are the two current residents of Shared Home.
 
 ## 🗺️ Roadmap
 
-### ✅ Alpha (Current)
-- Dual-character personas with shared context and named multi-journey saves
-- Heartloom memory: world-time recall, entity–claim belief revision, hybrid retrieval + cross-encoder rerank, nightly/weekly/seasonal consolidation, PAD mood, and an explorable memory network with a time cursor
-- **Living memory constellation**: the network renders as an Obsidian-style organic graph — hub degree caps, always-readable labels, neighborhood focus — and every memory breathes on its own phase while recall pulses flow along the links (v0.6.0)
-- Local RAG knowledge base with role scopes
-- Physiological needs, menstrual cycles, real weather, and autonomous routines & messages
-- Any OpenAI-compatible endpoint (DeepSeek by default), with **per-reply prompt-cache token accounting** — cached vs uncached input tokens are reported with every response
-- Voice input/output via ASR & TTS adapters
-- 2D layered portrait rig: gaze, blink, breathing, expressions, and speech animation — plus an optional **Live2D (Cubism) backend** implementing the same rig interface (bring your own model; no model assets are shipped or redistributed)
-- 3D exploration prototype and a two-character Life Lab
-
-### 🚧 Phase 2 (In Progress)
-- Resource copyright audit & replacement
-- 20-30 minute vertical slice
-- Character creation system (JSON-based)
-- Watchdog & auto-recovery
-
-### 🌟 Phase 3 (Planned)
-- Steam Workshop integration
-- Visual character editor
-- World editor (GridMap-based)
-- DLC system: characters, scenes, outfits
-- Video call & screen-sharing perception
-
-### 🔮 Phase 4 (Future)
-- Full UGC marketplace
-- Multi-character households
-- Procedural world generation
-- Community-driven expansions
-
----
+| Status | Scope |
+| --- | --- |
+| Playable | Shared Home, the single-room studio, named journey saves, Character Studio previews, 3D exploration, Life Lab, chat and Heartloom. |
+| Being refined | First visits, original character art and asset replacement, recovery from errors, and a longer continuous playtest. |
+| Planned | Visual character creation, GridMap terrain tools, Steam Workshop, larger households and home sharing. |
+| Long-term ideas | Trips into town, live phone calls from the characters and visiting in VR. |
 
 ## 🚀 Getting Started
 
-### Prerequisites
+If you have the Windows playtest, extract the entire archive and run `SpringHaven.exe`. To run from source, use Windows 10/11, standard Godot 4.7 and Python 3.11 or later. Run these PowerShell commands at the root of this checkout.
 
-- Windows 10/11 (DPAPI-protected keys and Windows notifications are Windows-only today; other platforms planned)
-- Python 3.11+
-- Godot 4.7 (standard build)
-- (Optional) An OpenAI-compatible API key — e.g. DeepSeek — or a local LM Studio
-
-### Quick Start
-
-```bash
-# Clone the repository
-git clone https://github.com/AuroraEvelynAria/Spring-Haven.git
-cd Spring-Haven
-
-# Set up the Python backend
-cd companion-core
-py -3.11 -m venv .venv
-.venv\Scripts\python -m pip install -e .
-
-# Launch
-# Open godot/project.godot with Godot 4.7 and press Play.
-# On first launch the client generates a local access key, starts
-# Companion Core automatically, and opens the AI settings where you
-# enter your provider credentials.
+```powershell
+py -3 -m venv companion-core\.venv
+.\companion-core\.venv\Scripts\python.exe -m pip install -e .\companion-core
 ```
 
-> 🔐 Provider API keys are protected with Windows DPAPI and are never returned to the game after saving. Player databases, imported knowledge, conversation archives, and keys are excluded from version control and release builds.
->
-> 🧪 From zero to playing in ~15 minutes: follow [TESTER-GUIDE.zh-CN.md](TESTER-GUIDE.zh-CN.md). On Windows you can also double-click `运行游戏.cmd` in the repo root to launch without opening the editor (set `GODOT_BIN` if Godot is not in its default location).
+Import `godot/project.godot` into Godot, let the assets finish importing, then press `F5`. You can also double-click `运行游戏.cmd` in the repository root. Set `GODOT_BIN` to your Godot executable if the launcher cannot find it.
+
+The game tries to start Companion Core locally. For open-ended chat, configure a compatible service using **配置或测试模型** in the first-run guide or **游戏设置** (Game Settings) on the main menu. See the [playtest guide (Chinese)](TESTER-GUIDE.zh-CN.md) for more details.
 
 ## 🤝 Contributing
 
 We welcome contributions! Spring Haven is currently in **Alpha** and actively evolving.
 
 1. Check [Issues](https://github.com/AuroraEvelynAria/Spring-Haven/issues) for `good-first-issue` labels
-    
 2. Comment on an issue or open a new one describing your change
-    
 3. Ensure code passes the existing tests
-    
 4. Follow PEP8 (Python) and GDScript style guides
-    
+
 
 > See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution licensing and DCO sign-off. For architecture discussions, please open an issue first.
 
@@ -238,11 +140,11 @@ This is not just a policy — it is enforced by the application itself. Adult co
 This project focuses on:
 
 - Meaningful companionship and emotional connection
-    
+
 - Creative character expression
-    
+
 - Living, breathing AI characters
-    
+
 
 All interactions are intended to be wholesome and family-friendly. Content that violates this principle will not be supported.
 
@@ -271,8 +173,7 @@ The result is written to `build/SpringHavenPlaytest/` — the Godot game plus an
 
 ### Implementation details
 
-> Deep-dive docs are a mix of English and Chinese — either language works fine for AI assistants.
-
+- [Design and progress](PROJECT.md) · [Shared Home controls and tests](INDOOR_ROOM_MVP_HANDOFF.md) *(Chinese)* · [Changelog](CHANGELOG.md)
 - [DeepWiki](https://deepwiki.com/AuroraEvelynAria/Spring-Haven) — an AI-generated wiki of this repository: browse the codebase docs or ask questions in natural language
 - [Companion Core](companion-core/README.md) — the local runtime, provider layer and content policy
 - [Architecture](godot/docs/CompanionCoreArchitecture.md) *(Chinese)* — how the client and the runtime talk

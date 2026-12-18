@@ -39,6 +39,8 @@ func _run() -> void:
 		await process_frame
 		_expect(journey_library.visible, "旅程档案面板无法打开")
 		journey_library.call("close_panel")
+		# 全屏档案有 0.13 秒的淡出，绘本则会直接交给翻页层。
+		await create_timer(0.25).timeout
 		_expect(not journey_library.visible, "旅程档案面板无法关闭")
 	var home_button := menu.find_child("SharedHomeButton",true,false) as Button
 	menu.call("_on_core_health_for_navigation",false,"")

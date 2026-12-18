@@ -1,8 +1,16 @@
 extends Control
 
+const Book := preload("res://scripts/ui/HomeBook.gd")
+var _book := Book.new()
+var _book_button: Button
+
 const SETTINGS_SCENE := preload("res://scenes/Settings/SettingsPanel.tscn")
 const SETTINGS_PANEL_SCRIPT := preload("res://scenes/Settings/SettingsPanel.gd")
 const JOURNEY_LIBRARY_SCENE := preload("res://scenes/JourneyLibrary/JourneyLibraryPanel.tscn")
+const Ink := preload("res://scenes/SharedHome/HomeInk.gd")
+const Clock := preload("res://scripts/ui/CoverClock.gd")
+const Picker := preload("res://scenes/MainMenu/CoverPicker.gd")
+const CoverMotion := preload("res://scripts/ui/MorningMotion.gd")
 const Paper := preload("res://scripts/ui/MorningPaper.gd")
 const WINDOW_CLIP_SHADER := preload("res://shaders/rounded_clip.gdshader")
 const WINDOW_ROOM_SCRIPT := preload("res://scenes/Exploration/GrayboxRoom.gd")
@@ -12,7 +20,7 @@ const BUTTON_TWEEN_META := "_menu_button_tween"
 const TIER_MAIN := 0
 const TIER_SECONDARY := 1
 const TIER_QUIET := 2
-const BUTTON_HEIGHTS := {TIER_MAIN: 55.0, TIER_SECONDARY: 39.0, TIER_QUIET: 38.0}
+const BUTTON_HEIGHTS := {TIER_MAIN: 68.0, TIER_SECONDARY: 56.0, TIER_QUIET: 36.0}
 
 ## 三枚「在家」签:她们仨就在里面。小玲的签色跟主题 primary 动态走。
 const CHARACTER_NAMES := ["小玲", "小奈", "汐汐"]
@@ -36,8 +44,12 @@ var _home_tag_labels: Array[Label] = []
 var _index: VBoxContainer
 var _home_button: Button
 var _window_button: Button
+var _welcome_button: Button
 var _title: Label
-var _subtitle: Label
+var _pages: Array[VBoxContainer] = []
+var _page := 0
+var _page_buttons: Array[Button] = []
+var _menu_tiers := {}
 var _start_button: Button
 var _new_game_button: Button
 var _journey_library_button: Button
@@ -47,16 +59,23 @@ var _indoor_room_button: Button
 var _settings_button: Button
 var _version: Label
 var _background: TextureRect
-var _petal_layer: Control
+var _petal_layer: CoverMotion
+var _picker := Picker.new()
+var _sky := Vector2i(-1,-1)
+var _clock_button: Button
+var _nameplate: Label
+var _wash: TextureRect
+var _veil: TextureRect
+var _crossfade: Tween
+var _check_after := 0.0
+var local_clock: Callable = Time.get_datetime_dict_from_system
 var _settings: SETTINGS_PANEL_SCRIPT
 var _journey_library: JourneyLibraryPanel
 var _new_game_confirmation: ConfirmationDialog
 var _save_error_dialog: AcceptDialog
 var _model_setup_dialog: ConfirmationDialog
 var _core_startup_dialog: AcceptDialog
-var _model_setup_checked := false
 var _startup_status: StartupStatusLine
-var _first_run_wizard: FirstRunWizard
 var _core_ready_for_journeys := false
 var _living_light_base := 0.45
 var _dining_light_base := 0.42
@@ -65,10 +84,18 @@ var _light_breath_tween: Tween
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_background()
-	_build_menu()
 	_build_petal_layer()
+	_book.cover = _background
+	add_child(_book)
+	_build_menu()
+	resized.connect(_layout_book)
+	_layout_book()
+	add_child(_picker)
+	_picker.attach(_clock_button)
+	_picker.changed.connect(_read_clock.bind(true))
 	_settings = SETTINGS_SCENE.instantiate() as SETTINGS_PANEL_SCRIPT
 	add_child(_settings)
+	_read_clock()
 	_journey_library = JOURNEY_LIBRARY_SCENE.instantiate() as JourneyLibraryPanel
 	_journey_library.journey_selected.connect(_on_journey_selected)
 	_journey_library.new_journey_requested.connect(_on_named_new_journey)
@@ -77,8 +104,8 @@ func _ready() -> void:
 	Global.font_size_changed.connect(_on_font_size_changed)
 	Global.save_catalog_changed.connect(_refresh_active_journey_hint)
 	_refresh_active_journey_hint()
-	_index.modulate.a = 0
-	create_tween().tween_property(_index,"modulate:a",1.0,0.18)
+	Paper.reveal(_index,0.0,0.24)
+	Paper.unfold(_pages[0])
 	Audio.play_default_music()
 	# 启动状态行:Core 启动过程第一次有了看得见的反馈;就绪前旅程入口
 	# 不放出半成品体验(生活实验室/角色工坊/设置不依赖 Core,不受限)。
@@ -87,10 +114,10 @@ func _ready() -> void:
 	_startup_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_startup_status.detail_requested.connect(func() -> void: _show_core_startup_failure())
 	add_child(_startup_status)
+	move_child(_startup_status,_settings.get_index())
 	_style_status()
 	CompanionCore.health_changed.connect(_on_core_health_for_navigation)
 	_update_journey_navigation()
-	_check_first_run_model_setup.call_deferred()
 
 
 # ── 布局骨架 ─────────────────────────────────────────────────────────
@@ -102,17 +129,17 @@ func _style_status() -> void:
 
 func _build_background() -> void:
 	_background = Paper.illustration(self)
-	Paper.wash(self)
+	_wash = Paper.wash(self)
 
 
 func _build_menu() -> void:
 	_root_layout = MarginContainer.new()
 	_root_layout.name = "MenuRoot"
 	_root_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root_layout.add_theme_constant_override("margin_left", 52)
+	_root_layout.add_theme_constant_override("margin_left", 58)
 	_root_layout.add_theme_constant_override("margin_right", 64)
 	_root_layout.add_theme_constant_override("margin_top", 76)
-	_root_layout.add_theme_constant_override("margin_bottom", 56)
+	_root_layout.add_theme_constant_override("margin_bottom", 84)
 	_root_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root_layout)
 	_columns = HBoxContainer.new()
@@ -123,17 +150,42 @@ func _build_menu() -> void:
 	_build_index()
 	var tools := HBoxContainer.new()
 	tools.name = "CornerTabs"
-	tools.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	tools.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	tools.offset_right = -32
-	tools.offset_top = 24
-	tools.add_theme_constant_override("separation", 12)
-	add_child(tools)
+	var shelf := Ink.strip(self,tools,22,8)
+	shelf.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	shelf.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	shelf.offset_right = -24
+	shelf.offset_top = 22
+	_book_button = _add_menu_button(tools,"BookMode","绘本模式",TIER_QUIET,_toggle_book)
+	_clock_button = _add_menu_button(tools,"CoverTime","窗外",TIER_QUIET,Callable())
+	_welcome_button = _add_menu_button(tools,"WelcomeButton","初见引导",TIER_QUIET,_replay_opening)
 	_window_button = _add_menu_button(tools,"WindowButton","看看窗景",TIER_QUIET,_toggle_window)
-	_settings_button = _add_menu_button(tools,"SettingsButton","设置",TIER_QUIET,_on_settings_pressed)
 	_build_dialogs()
 	_build_version_label()
 	_update_visuals()
+
+
+func _toggle_book() -> void:
+	if not Book.toggle():
+		_show_save_error("没有保存封面样式，请检查存储空间。")
+		return
+	if _window_card and _window_card.visible:
+		_toggle_window()
+	_layout_book()
+	_update_visuals()
+	Paper.reveal(_index,0.0,0.18)
+
+
+func _layout_book() -> void:
+	var on := Book.enabled() and not (_window_card and _window_card.visible)
+	_book.visible = on
+	_book.frame_cover(_petal_layer)
+	_book_button.text = "全屏封面" if Book.enabled() else "绘本模式"
+	for i in 3:
+		_index.get_child(i).visible = not on
+	_root_layout.add_theme_constant_override("margin_left",roundi(size.x*0.694-169) if on else 58)
+	_root_layout.add_theme_constant_override("margin_bottom",76 if on else 84)
+	_book_button.get_parent().get_parent().offset_top = 8 if on else 22
+	_book.queue_redraw()
 
 
 func _toggle_window() -> void:
@@ -145,6 +197,8 @@ func _toggle_window() -> void:
 		_update_visuals()
 	else:
 		_window_card.visible = not _window_card.visible
+	_layout_book()
+	_update_visuals()
 	_window_button.text = "收起窗景" if _window_card.visible else "看看窗景"
 	if _window_viewport:
 		_window_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _window_card.visible else SubViewport.UPDATE_DISABLED
@@ -311,77 +365,132 @@ func _build_home_tags() -> void:
 func _build_index() -> void:
 	_index = VBoxContainer.new()
 	_index.name = "MorningIndex"
-	_index.custom_minimum_size.x = 332
+	_index.custom_minimum_size.x = 338
 	_index.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_index.add_theme_constant_override("separation", 8)
+	_index.add_theme_constant_override("separation",0)
 	_columns.add_child(_index)
 	var crest := HBoxContainer.new()
 	crest.alignment = BoxContainer.ALIGNMENT_CENTER
-	crest.add_theme_constant_override("separation", 10)
+	crest.add_theme_constant_override("separation",9)
 	_index.add_child(crest)
 	crest.add_child(Paper.Sprig.new())
 	var nameplate := Label.new()
-	nameplate.text = "S P R I N G    H A V E N"
-	nameplate.add_theme_color_override("font_color",Paper.PINE)
-	nameplate.add_theme_font_size_override("font_size",15)
+	_nameplate = nameplate
+	nameplate.text = "S P R I N G   H A V E N"
+	nameplate.add_theme_color_override("font_color",Ink.FOCUS)
+	nameplate.add_theme_font_override("font",Ink.Pen)
+	nameplate.add_theme_font_size_override("font_size",16)
 	crest.add_child(nameplate)
+	var mirror := Control.new()
+	mirror.custom_minimum_size = Vector2(62,34)
+	crest.add_child(mirror)
+	var sprig := Paper.Sprig.new()
+	mirror.add_child(sprig)
+	sprig.position.x = 62
+	sprig.scale.x = -1
 	_title = Label.new()
 	_title.name = "MenuTitle"
 	_title.text = "春日庭院"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_override("font",Paper.HAND)
-	_title.add_theme_font_size_override("font_size",68)
-	_title.add_theme_color_override("font_color", Paper.PINE)
-	_title.rotation = -0.024
+	_title.add_theme_font_size_override("font_size",78)
+	_title.add_theme_color_override("font_color",Ink.FOCUS)
+	_title.add_theme_color_override("font_outline_color",Paper.PAPER)
+	_title.add_theme_constant_override("outline_size",7)
+	_title.add_theme_color_override("font_shadow_color",Color("a8784459"))
+	_title.add_theme_constant_override("shadow_offset_y",4)
+	_title.add_theme_constant_override("shadow_offset_x",1)
+	_title.add_theme_constant_override("shadow_outline_size",6)
 	_index.add_child(_title)
-	_subtitle = Label.new()
-	_subtitle.name = "MenuSubtitle"
-	_subtitle.text = "絮语 · 陪伴 · 三个人的家"
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.add_theme_color_override("font_color",Paper.INK.lightened(0.19))
-	_subtitle.add_theme_font_size_override("font_size",16)
-	_subtitle.custom_minimum_size.y = 42
-	_index.add_child(_subtitle)
-	_home_button = _add_menu_button(_index,"SharedHomeButton","回到双人小家",TIER_MAIN,_enter_home)
+	var space := Control.new()
+	space.custom_minimum_size.y = 36
+	_index.add_child(space)
+	for i in 3:
+		var page := VBoxContainer.new()
+		page.name = ["HomePage","JourneyPage","StudioPage"][i]
+		page.add_theme_constant_override("separation",9)
+		_index.add_child(page)
+		page.visible = i==0
+		_pages.append(page)
+
+	_home_button = _entry(0,"SharedHomeButton","回到双人小家",Ink.ACTIONS[3],_enter_home,true)
 	_home_button.tooltip_text = "看看小玲和小奈今天在做什么"
-	_heading("JourneyGroupLabel", "旅 程")
-	_start_button = _add_menu_button(_index,"StartButton","开始你的旅程",TIER_SECONDARY,_on_start_pressed)
+	_page_buttons.append(_entry(0,"Journeys","我的旅程",Ink.ACTIONS[1],_turn_page.bind(1)))
+	_page_buttons.append(_entry(0,"Studios","工坊与实验室",Ink.PENCILS,_turn_page.bind(2)))
+	_settings_button = _entry(0,"SettingsButton","游戏设置",Ink.RADIO,_on_settings_pressed)
+
+	_start_button = _entry(1,"StartButton","开始你的旅程",Ink.ACTIONS[1],_on_start_pressed,true)
 	_start_button.clip_text = true
 	_start_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var journeys := _row()
-	_new_game_button = _add_menu_button(journeys,"NewGameButton","新旅程",TIER_SECONDARY,_on_new_game_pressed)
-	_journey_library_button = _add_menu_button(journeys,"JourneyLibraryButton","旅程档案",TIER_SECONDARY,_on_journey_library_pressed)
-	_heading("WorldGroupLabel", "她 们 的 世 界")
-	var studios := _row()
-	_indoor_room_button = _add_menu_button(studios,"IndoorRoomButton","室内工坊",TIER_SECONDARY,_on_indoor_room_pressed)
-	_studio_button = _add_menu_button(studios,"CharacterStudioButton","角色工坊",TIER_SECONDARY,_on_studio_pressed)
-	_life_lab_button = _add_menu_button(_index,"LifeLabButton","团子生活实验室",TIER_SECONDARY,_on_life_lab_pressed)
+	_new_game_button = _entry(1,"NewGameButton","新旅程",Ink.SPROUT,_on_new_game_pressed)
+	_journey_library_button = _entry(1,"JourneyLibraryButton","旅程档案",Ink.POST,_on_journey_library_pressed)
+	_indoor_room_button = _entry(2,"IndoorRoomButton","室内工坊",Ink.ACTIONS[2],_on_indoor_room_pressed,true)
+	_studio_button = _entry(2,"CharacterStudioButton","角色工坊",Ink.PENCILS,_on_studio_pressed)
+	_life_lab_button = _entry(2,"LifeLabButton","团子生活实验室",Ink.ACTIONS[0],_on_life_lab_pressed)
+	for i in [1,2]:
+		var back := _add_menu_button(_pages[i],"BackButton","返回首页",TIER_SECONDARY,_turn_page.bind(0))
+		Ink.detail(back,"arrow-left",Vector2(34,18),Ink.FOCUS)
+
+
+func _entry(page: int, id: String, title: String, art: Texture2D, action: Callable, lead := false) -> Button:
+	var b := _add_menu_button(_pages[page],id,title,TIER_MAIN if lead else TIER_SECONDARY,action)
+	var width := 49 if lead else 42
+	Ink.picture(b,art,Vector2(42-width*0.5,(b.custom_minimum_size.y-width)*0.5),width)
+	var arrow := Ink.detail(b,"chevron-right",Vector2.ZERO,Paper.PAPER if lead else Ink.SOFT)
+	arrow.name = "Forward"
+	arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
+	arrow.position.x -= 22
+	var rest := arrow.offset_left
+	b.mouse_entered.connect(_slide_arrow.bind(arrow,rest+6))
+	b.mouse_exited.connect(_slide_arrow.bind(arrow,rest))
+	return b
+
+
+func _slide_arrow(arrow: Control, x: float) -> void:
+	var old = arrow.get_meta("slide",false)
+	if old is Tween and old.is_valid():
+		old.kill()
+	if Paper.still():
+		return
+	var tween := arrow.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	arrow.set_meta("slide",tween)
+	tween.tween_property(arrow,"position:x",arrow.get_parent().size.x+x,0.21)
+
+
+func _turn_page(next: int) -> void:
+	var old := _page
+	_pages[old].hide()
+	if _book.visible:
+		Book.turn(self,next==0)
+	_book.page = next
+	_page = next
+	var page := _pages[next]
+	page.show()
+	if not _book.visible:
+		Paper.unfold(page)
+	if get_viewport().gui_get_focus_owner()==null:
+		var target: Button = _page_buttons[old-1] if next==0 else page.get_child(0)
+		if target.disabled:
+			target = _journey_library_button
+		target.grab_focus.call_deferred()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel") or _settings.visible or _journey_library.visible:
+		return
+	if _page!=0:
+		_turn_page(0)
+	elif _window_card and _window_card.visible:
+		_toggle_window()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _enter_home() -> void:
 	_set_navigation_disabled(true)
 	if not UI.switch_scene("res://scenes/SharedHome/SharedHome.tscn"):
 		_set_navigation_disabled(false)
-
-
-func _row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",12)
-	_index.add_child(row)
-	return row
-
-
-func _heading(id: String, words: String) -> void:
-	var row := _row()
-	row.custom_minimum_size.y = 32
-	row.add_child(Paper.Rule.new())
-	var label := Label.new()
-	label.name = id
-	label.text = words
-	label.add_theme_color_override("font_color",Paper.SEAL.darkened(0.24))
-	label.add_theme_font_size_override("font_size",15)
-	row.add_child(label)
-	row.add_child(Paper.Rule.new())
 
 
 func _build_dialogs() -> void:
@@ -418,7 +527,8 @@ func _build_dialogs() -> void:
 func _build_version_label() -> void:
 	_version = Label.new()
 	_version.name = "VersionLabel"
-	_version.text = "v0.6.0  ·  双团子生活实验室"
+	_version.text = "v0.6.0"
+	_version.add_theme_font_override("font",Ink.Digits)
 	_version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_version.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_version.add_theme_font_size_override("font_size", 12)
@@ -428,17 +538,17 @@ func _build_version_label() -> void:
 	_version.offset_right = -64.0
 	_version.offset_bottom = -24.0
 	_version.add_theme_color_override("font_color",Paper.PAPER)
-	_version.add_theme_stylebox_override("normal",Paper.sheet(Color(Paper.INK,0.72),10,4))
-	_version.offset_right = -24
-	_version.offset_left = -212
+	_version.add_theme_color_override("font_shadow_color",Color("4a3028"))
+	_version.add_theme_constant_override("shadow_offset_y",1)
+	_version.offset_right = -26
 	add_child(_version)
 
 
 func _build_petal_layer() -> void:
-	_petal_layer = PetalLayer.new()
+	_petal_layer = CoverMotion.new()
 	_petal_layer.name = "PetalLayer"
 	add_child(_petal_layer)
-	_petal_layer.setup(20260718)
+	_petal_layer.setup(_background)
 
 
 # ── 按钮与皮肤 ───────────────────────────────────────────────────────
@@ -449,6 +559,8 @@ func _add_menu_button(
 ) -> Button:
 	var button := Button.new()
 	button.name = button_name
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_menu_tiers[button] = tier
 	button.text = label_text
 	button.focus_mode = Control.FOCUS_ALL
 	button.custom_minimum_size = Vector2(0, float(BUTTON_HEIGHTS.get(tier, 46.0)))
@@ -467,30 +579,51 @@ func _apply_button_skin(button: Button, tier: int) -> void:
 
 
 func _refresh_button_skin(button: Button, tier: int) -> void:
-	for state in ["normal","hover","pressed","disabled"]:
-		button.add_theme_stylebox_override(state,_menu_style(tier,state in ["hover","pressed"]))
-	var focus := Paper.sheet(Color.TRANSPARENT)
+	var printed := _book.visible and tier!=TIER_QUIET
+	var lead := tier==TIER_MAIN and not printed
+	if printed and button.has_node("Forward"):
+		button.get_node("Forward").modulate = Color("805c38")
+	elif button.has_node("Forward"):
+		button.get_node("Forward").modulate = Color.WHITE
+	var corner := tier==TIER_QUIET
+	var lead_color := Ink.FOCUS
+	if _sky.x==Clock.Period.NIGHT:
+		lead_color = Color("4c507c")
+	elif _sky.y==1:
+		lead_color = Color("416477")
+	elif _sky.x==Clock.Period.DUSK:
+		lead_color = Color("924c38")
+	elif _sky.x==Clock.Period.AFTERNOON:
+		lead_color = Color("32686a")
+	var radius := 16 if corner else 30
+	for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+		var fill := Color.TRANSPARENT if corner else Color("fff9eee3")
+		if lead:
+			fill = lead_color
+		if state=="disabled":
+			fill = Color("efeadbef")
+		elif state=="hover":
+			fill = lead_color.lightened(0.12) if lead else Color("fff2d7")
+		elif state in ["pressed","hover_pressed"]:
+			fill = lead_color.darkened(0.15) if lead else Color("efdcbb")
+		if printed:
+			fill = Color("c57b3736") if state in ["hover","pressed","hover_pressed"] else Color.TRANSPARENT
+		var box := Ink.paper(fill,12 if printed else radius,10,3,not printed and not corner and state=="normal")
+		if not corner:
+			box.content_margin_left = 78
+			box.content_margin_right = 46
+		button.add_theme_stylebox_override(state,box)
+	var focus := Ink.paper(Color.TRANSPARENT,radius)
 	focus.set_border_width_all(2)
-	focus.border_color = Color(Paper.SEAL,0.82)
-	focus.set_expand_margin_all(3)
+	focus.border_color = Color(Paper.SEAL,0.84)
+	focus.set_expand_margin_all(2)
 	button.add_theme_stylebox_override("focus",focus)
-	Paper.text_color(button, Paper.PAPER if tier==TIER_MAIN else Paper.INK)
-	var bump: int = [7,3,2][tier]
-	button.add_theme_font_size_override("font_size", int(Settings.settings.ui.font_size)+bump)
-
-
-func _menu_style(tier: int, hover: bool) -> StyleBoxFlat:
-	var fill := Color(Paper.PAPER,0.65)
-	if tier==TIER_MAIN:
-		fill = Paper.PINE if not hover else Paper.SEAL.darkened(0.18)
-	elif hover:
-		fill = Paper.KRAFT
-	elif tier==TIER_QUIET:
-		fill = Paper.PAPER
-	var box := Paper.sheet(fill,20,5,tier!=TIER_SECONDARY)
-	box.set_border_width_all(1)
-	box.border_color = Color(Paper.PINE,0.25 if not hover else 0.62)
-	return box
+	Paper.text_color(button,Paper.PAPER if lead else Ink.INK)
+	button.add_theme_color_override("font_disabled_color",Color("756c60"))
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER if corner else HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_font_override("font",Ink.Pen if corner else Paper.HAND)
+	var base := clampi(int(Settings.settings.ui.font_size),14,20)
+	button.add_theme_font_size_override("font_size",base+int([10,6,1][tier]))
 
 
 func _update_home_tag_visuals(data: Dictionary) -> void:
@@ -604,12 +737,12 @@ func _start_window_light_breath() -> void:
 
 
 func _press_bounce(button: Button) -> void:
-	if not is_instance_valid(button):
+	if Paper.still() or not is_instance_valid(button):
 		return
 	button.pivot_offset = button.size / 2.0
 	_kill_button_tween(button)
 	var tween := create_tween()
-	tween.tween_property(button, "scale", Vector2(0.95, 0.95), 0.07) \
+	tween.tween_property(button, "scale", Vector2(0.98, 0.98), 0.07) \
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tween.tween_property(button, "scale", Vector2.ONE, 0.22) \
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
@@ -703,8 +836,8 @@ func _refresh_active_journey_hint() -> void:
 
 func _set_navigation_disabled(disabled: bool) -> void:
 	for button in [
-		_start_button, _new_game_button, _journey_library_button,
-		_settings_button, _life_lab_button, _studio_button, _indoor_room_button, _home_button, _window_button,
+		_page_buttons[0], _page_buttons[1], _start_button, _new_game_button, _journey_library_button,
+		_settings_button, _life_lab_button, _studio_button, _indoor_room_button, _home_button, _window_button, _welcome_button, _clock_button,
 	]:
 		if button:
 			button.disabled = disabled
@@ -737,39 +870,11 @@ func _open_model_settings() -> void:
 	_settings.show_panel("ai")
 
 
-func _check_first_run_model_setup() -> void:
-	if _model_setup_checked:
-		return
-	_model_setup_checked = true
-	# Windows Defender 首扫 python 运行时可能远超 12s；新装的本地运行时放宽等待窗口。
-	var deadline_ms := 12000
-	if bool(CompanionCore.get_managed_core_status().get("runtime_created", false)):
-		deadline_ms = 45000
-	var deadline := Time.get_ticks_msec() + deadline_ms
-	while not CompanionCore.is_active() and Time.get_ticks_msec() < deadline:
-		await get_tree().create_timer(0.25).timeout
-	if not CompanionCore.is_active():
-		_show_core_startup_failure()
-		return
-	var result: Dictionary = await CompanionCore.get_provider_status()
-	if not bool(result.get("ok", false)):
-		return
-	var provider_data = result.get("data", {})
-	if provider_data is Dictionary and not bool((provider_data as Dictionary).get("api_key_configured", false)):
-		_open_first_run_wizard()
-
-
-## 首启三步向导:替代旧的"连接聊天模型"弹窗惊吓(该对话框成员保留,
-## MainMenuStartupCheck 断言依赖,但不再是首启主动路径)。
-func _open_first_run_wizard() -> void:
-	if not is_instance_valid(_first_run_wizard):
-		_first_run_wizard = FirstRunWizard.new()
-		_first_run_wizard.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_first_run_wizard.wizard_completed.connect(func() -> void:
-			_refresh_active_journey_hint()
-		)
-		add_child(_first_run_wizard)
-	_first_run_wizard.open_wizard()
+func _replay_opening() -> void:
+	Paper.dissolve(self)
+	get_tree().set_meta("replay_welcome",true)
+	if not UI.switch_scene("res://scenes/MainMenu/Opening.tscn"):
+		get_tree().remove_meta("replay_welcome")
 
 
 func _on_core_health_for_navigation(active: bool, _message: String) -> void:
@@ -780,16 +885,13 @@ func _on_core_health_for_navigation(active: bool, _message: String) -> void:
 
 
 func _update_journey_navigation() -> void:
-	# Core 未就绪时只锁「继续旅程/新旅程」——点进去只会得到没有对话与
-	# 记忆的半成品;其余入口不依赖 Core,保持可用。disabled 换肤已覆盖
-	# 圆角轮廓,再叠一层 self_modulate 压暗(与入场 tween 的 modulate
-	# 互不相扰)。
+	# 核心未连接时仍可查阅旅程档案、回家和进入工坊。
 	if _start_button:
 		_start_button.disabled = not _core_ready_for_journeys
-		_start_button.self_modulate.a = 0.55 if not _core_ready_for_journeys else 1.0
+		_start_button.get_node("Forward").visible = _core_ready_for_journeys
 	if _new_game_button:
 		_new_game_button.disabled = not _core_ready_for_journeys
-		_new_game_button.self_modulate.a = 0.55 if not _core_ready_for_journeys else 1.0
+		_new_game_button.get_node("Forward").visible = _core_ready_for_journeys
 
 
 func _show_core_startup_failure() -> void:
@@ -854,11 +956,8 @@ func _on_font_size_changed(_size: int) -> void:
 
 func _update_visuals() -> void:
 	var data := ThemeMgr.get_current_theme_data()
-	for b in [_new_game_button,_start_button,_journey_library_button,_life_lab_button,_studio_button,_indoor_room_button]:
-		_refresh_button_skin(b,TIER_SECONDARY)
-	for b in [_settings_button,_window_button]:
-		_refresh_button_skin(b,TIER_QUIET)
-	_refresh_button_skin(_home_button,TIER_MAIN)
+	for b in _menu_tiers:
+		_refresh_button_skin(b,_menu_tiers[b])
 	if _startup_status:
 		_style_status()
 	if _window_card:
@@ -869,85 +968,59 @@ func _update_visuals() -> void:
 		_start_window_light_breath()
 
 
-class PetalLayer extends Control:
-	const PETAL_COUNT := 13
-	const PETAL_ALPHA_SCALE := 0.63
-	const PETAL_TINT := "#F7C9D4"
+func _process(delta: float) -> void:
+	_check_after -= delta
+	if _check_after<=0:
+		_read_clock()
 
-	var _rng := RandomNumberGenerator.new()
-	var _particles: Array = []
 
-	func setup(seed_value: int) -> void:
-		_rng.seed = seed_value
-		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_initialize_particles()
+func _read_clock(force := false) -> void:
+	_check_after = 5.0
+	_apply_clock(local_clock.call(false),force)
 
-	func _initialize_particles() -> void:
-		_particles.clear()
-		var viewport_size := size
-		if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-			viewport_size = Vector2(1280, 720)
-		# 春日落花:更大的花瓣状粒子,缓落+摇摆+旋转。
-		for index in PETAL_COUNT:
-			_particles.append({
-				"position": Vector2(_rng.randf_range(0.0, viewport_size.x), _rng.randf_range(-40.0, viewport_size.y)),
-				"speed": _rng.randf_range(14.0, 34.0),
-				"radius": _rng.randf_range(3.2, 6.8),
-				"alpha": _rng.randf_range(0.22, 0.5),
-				"phase": _rng.randf_range(0.0, TAU),
-				"sway": _rng.randf_range(18.0, 42.0),
-				"spin": _rng.randf_range(-1.6, 1.6),
-				"tint": _rng.randf_range(0.0, 1.0),
-			})
 
-	func _process(delta: float) -> void:
-		var viewport_size := size
-		if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-			viewport_size = Vector2(1280, 720)
-		var now := Time.get_ticks_msec()
-		for particle in _particles:
-			particle.position.y += float(particle.speed) * delta
-			particle.position.x += sin(now * 0.0006 + float(particle.phase)) * float(particle.sway) * delta
-			if particle.position.y > viewport_size.y + 12.0:
-				particle.position.y = -12.0
-				particle.position.x = _rng.randf_range(0.0, viewport_size.x)
-			if particle.position.x < -14.0:
-				particle.position.x = viewport_size.x + 14.0
-			elif particle.position.x > viewport_size.x + 14.0:
-				particle.position.x = -14.0
-		queue_redraw()
-
-	func _draw() -> void:
-		var data := ThemeMgr.get_current_theme_data()
-		var is_dark := bool(data.is_dark)
-		var primary := Color(str(data.primary))
-		# 深色主题:花瓣染暖(accent 金)、alpha 再降一档、内芯禁纯白——
-		# 旧版白色高光点在夜色里成了一粒粒噪点。
-		var alpha_scale := PETAL_ALPHA_SCALE * (0.55 if is_dark else 1.0)
-		var petal_tint := Color(PETAL_TINT, 1.0) if not is_dark else Color(str(data.accent))
-		var tint_mix := 0.75 if is_dark else 0.55
-		var now := Time.get_ticks_msec()
-		for particle in _particles:
-			var flicker: float = 0.78 + sin(now * 0.0011 + float(particle.phase)) * 0.22
-			var alpha: float = float(particle.alpha) * flicker * alpha_scale
-			var tint: float = float(particle.tint)
-			var petal_color := Color(primary, alpha).lerp(Color(petal_tint, alpha), tint * tint_mix)
-			draw_set_transform(
-				particle.position,
-				float(particle.phase) + now * 0.0009,
-				Vector2(1.0, 0.52)
-			)
-			draw_circle(Vector2.ZERO, float(particle.radius), petal_color)
-			if is_dark:
-				draw_circle(Vector2.ZERO, float(particle.radius) * 0.55, Color(petal_color, alpha * 0.45))
-			else:
-				draw_circle(Vector2.ZERO, float(particle.radius) * 0.55, Color(Color.WHITE, alpha * 0.5))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED:
-			var bounds := Vector2(maxf(1.0, size.x), maxf(1.0, size.y))
-			for particle in _particles:
-				particle.position.x = fposmod(float(particle.position.x), bounds.x)
-				particle.position.y = fposmod(float(particle.position.y), bounds.y)
+func _apply_clock(date: Dictionary, force := false) -> void:
+	var next := Clock.resolve(date,_picker.preview,str(Settings.settings.ui.cover_weather))
+	if force or next!=_sky:
+		_picker.refresh(next)
+	if next==_sky:
+		return
+	var animate := _sky.x>=0 and not Paper.still()
+	if _crossfade and _crossfade.is_valid():
+		_crossfade.kill()
+	if is_instance_valid(_veil):
+		_veil.queue_free()
+		_veil = null
+	if animate:
+		# 只叠化旧画面，标题和按钮始终留在原位。
+		_veil = Paper.illustration(_background)
+		_veil.texture = _background.texture
+		if _background.material:
+			_veil.material = _background.material.duplicate()
+	_sky = next
+	_book.period = next.x
+	_book.queue_redraw()
+	_background.texture = Clock.painting(next)
+	_petal_layer.set_sky(next)
+	_settings.set_cover(_background)
+	var night := next.x==Clock.Period.NIGHT
+	var ink := Color("ffe9ba") if night else Ink.FOCUS
+	var shade := Color("182137") if night else Paper.PAPER
+	if not night and next.y==1:
+		ink = Color("375468")
+	elif not night and next.x==Clock.Period.DUSK:
+		ink = Color("864331")
+	var wash_tint := Color("1b274a") if night else Color.WHITE
+	if not animate:
+		_wash.modulate = wash_tint
+	_title.add_theme_color_override("font_color",ink)
+	_title.add_theme_color_override("font_outline_color",shade)
+	_title.add_theme_color_override("font_shadow_color",Color("080d24aa") if night else Color("a8784459"))
+	_nameplate.add_theme_color_override("font_color",ink)
+	for b in _menu_tiers:
+		_refresh_button_skin(b,_menu_tiers[b])
+	if animate:
+		_crossfade = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_crossfade.tween_property(_veil,"modulate:a",0.0,0.72)
+		_crossfade.parallel().tween_property(_wash,"modulate",wash_tint,0.72)
+		_crossfade.tween_callback(_veil.queue_free)

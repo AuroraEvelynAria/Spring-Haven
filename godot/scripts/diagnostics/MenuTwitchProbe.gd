@@ -58,7 +58,7 @@ func _run() -> void:
 		get_tree().quit(2)
 		return
 	for child in column.find_children("*","Button",true,false):
-		if child is Button:
+		if child is Button and child.is_visible_in_tree():
 			_buttons.append(child)
 	if _buttons.is_empty():
 		printerr("MENU_TWITCH_PROBE 菜单目录无按钮")

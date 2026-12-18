@@ -2,6 +2,14 @@ extends RefCounted
 ## 设置面板共享 UI 工具集：无状态纯静态函数，不访问 autoload、不持有控件引用。
 ## 根脚本与后续分节脚本统一经 preload 常量调用。
 
+const Ink := preload("res://scenes/SharedHome/HomeInk.gd")
+
+
+static func marker_color(data: Dictionary) -> Color:
+	var tint := Ink.FOCUS if not data.is_dark else Color(data.primary)
+	return tint if contrast_ratio(tint,Color(data.bg))>=4.5 else Color(data.text)
+
+
 static func style(background: Color, border: Color, radius: int, margin: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = background
@@ -17,7 +25,8 @@ static func style(background: Color, border: Color, radius: int, margin: int) ->
 static func section_label(text: String, data: Dictionary) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_override("font",Ink.Paper.HAND)
+	label.add_theme_font_size_override("font_size", 18)
 	label.add_theme_color_override("font_color", Color(data.text, 0.84))
 	return label
 
@@ -79,6 +88,8 @@ static func labeled_line_edit(
 static func apply_content_readability(node: Node, data: Dictionary) -> void:
 	var text_color := Color(data.text)
 	var secondary_color := Color(data.secondary, 0.96)
+	if node is Button:
+		node.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if node is Label and not (node as Label).has_theme_color_override("font_color"):
 		(node as Label).add_theme_color_override("font_color", text_color)
 	elif node is CheckBox:

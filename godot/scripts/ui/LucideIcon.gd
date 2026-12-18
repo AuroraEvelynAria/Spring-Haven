@@ -89,7 +89,11 @@ func _apply_icon() -> void:
 
 
 func _theme_color() -> Color:
-	return Color(str(ThemeMgr.get_current_theme_data().get("secondary", "#A79B90")))
+	# 场景可以在自动加载节点就绪前被预载。入树时再取主题色。
+	var themes := get_node_or_null("/root/ThemeMgr") if is_inside_tree() else null
+	if not themes:
+		return Color("a79b90")
+	return Color(str(themes.get_current_theme_data().get("secondary", "#A79B90")))
 
 
 func _load_font() -> FontFile:

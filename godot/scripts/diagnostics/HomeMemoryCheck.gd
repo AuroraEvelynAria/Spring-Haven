@@ -126,7 +126,7 @@ func _run() -> void:
 	await process_frame
 	_check(_home.hud.journal.visible and memory.entries.size()==6,"显示六条真实经历")
 	_press(KEY_ESCAPE)
-	_check(_home.dialogue._child.is_empty(),"不应接触真实对话服务")
+	_check(_home.dialogue.requests==0,"不应接触真实对话服务")
 	var clock := memory.hour
 	_home.queue_free()
 	await process_frame

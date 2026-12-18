@@ -206,9 +206,9 @@ func _build_ai_provider_section(parent: VBoxContainer, data: Dictionary, subcate
 	var pages := {"chat": column}
 
 	var notice := Label.new()
-	notice.text = "支持 OpenAI、DeepSeek 与 LM Studio 等 OpenAI-compatible 接口。API Key 不会回显，并由 Windows 当前用户加密保存。「测试连接」使用的始终是已保存的配置——修改后要先「保存并立即应用」再测试。"
+	notice.text = "选择服务预设或填写兼容接口。修改后请先保存，再测试连接。\n密钥由当前 Windows 用户加密保存，已保存的密钥不会显示。"
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.add_theme_font_size_override("font_size", 11)
+	notice.add_theme_font_size_override("font_size", clampi(int(Settings.settings.ui.font_size)-1,14,18))
 	notice.add_theme_color_override("font_color", Color(data.secondary, 0.96))
 	column.add_child(notice)
 	var preset_row := HBoxContainer.new()
@@ -288,8 +288,7 @@ func _build_ai_provider_section(parent: VBoxContainer, data: Dictionary, subcate
 	)
 	key_row.add_child(_provider_show_key)
 
-	var command_row := HBoxContainer.new()
-	command_row.add_theme_constant_override("separation", 8)
+	var command_row := _toolbar()
 	column.add_child(command_row)
 	_provider_save_button = Button.new()
 	_provider_save_button.text = "保存并立即应用"
@@ -334,7 +333,7 @@ func _build_ai_provider_section(parent: VBoxContainer, data: Dictionary, subcate
 	_provider_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_provider_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_provider_status.custom_minimum_size = Vector2(190, 0)
-	_provider_status.add_theme_font_size_override("font_size", 11)
+	_provider_status.add_theme_font_size_override("font_size",clampi(int(Settings.settings.ui.font_size)-1,14,18))
 	command_row.add_child(_provider_status)
 	_render_provider_status()
 	_sync_provider_buttons()
@@ -459,8 +458,7 @@ func _build_network_proxy_editor(parent: VBoxContainer, data: Dictionary) -> voi
 	note.add_theme_font_size_override("font_size", 10)
 	note.add_theme_color_override("font_color", Color(data.secondary, 0.96))
 	parent.add_child(note)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	var row := _toolbar()
 	parent.add_child(row)
 	var mode_select := OptionButton.new()
 	mode_select.custom_minimum_size = Vector2(148, 34)
@@ -621,8 +619,7 @@ func _build_capability_provider_editor(
 ) -> void:
 	var definition: Dictionary = CAPABILITY_PROVIDER_UI[capability]
 	parent.add_child(HSeparator.new())
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 8)
+	var heading := _toolbar()
 	parent.add_child(heading)
 	var title := Label.new()
 	title.text = str(definition.label)
@@ -700,8 +697,7 @@ func _build_capability_provider_editor(
 	key_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(key_input)
 
-	var command_row := HBoxContainer.new()
-	command_row.add_theme_constant_override("separation", 8)
+	var command_row := _toolbar()
 	parent.add_child(command_row)
 	var save_button := Button.new()
 	save_button.text = "保存%s配置" % str(definition.label)
@@ -761,7 +757,7 @@ func _build_provider_fallback_editor(parent: VBoxContainer, capability: String, 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	parent.add_child(column)
-	var heading := HBoxContainer.new()
+	var heading := _toolbar(4)
 	column.add_child(heading)
 	var title := Label.new()
 	title.text = "故障切换候选链"
@@ -843,7 +839,7 @@ func _rebuild_provider_fallback_rows(capability: String) -> void:
 func _build_provider_fallback_row(parent: VBoxContainer, capability: String, index: int, candidate: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	parent.add_child(box)
-	var first := HBoxContainer.new()
+	var first := _toolbar(4)
 	box.add_child(first)
 	var priority := Label.new()
 	priority.text = "#%d" % (index + 1)
@@ -878,7 +874,7 @@ func _build_provider_fallback_row(parent: VBoxContainer, capability: String, ind
 	remove.text = "移除"
 	remove.tooltip_text = "移除此备用项"
 	first.add_child(remove)
-	var second := HBoxContainer.new()
+	var second := _toolbar(4)
 	box.add_child(second)
 	var enabled := CheckBox.new()
 	enabled.text = "启用"

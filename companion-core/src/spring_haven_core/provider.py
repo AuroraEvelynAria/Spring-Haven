@@ -7,6 +7,8 @@ import json
 import math
 import struct
 import time
+import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 from urllib.parse import urlencode, urlparse
@@ -18,6 +20,13 @@ from .provider_settings import CAPABILITIES, CapabilitySnapshot, ProviderSetting
 
 MAX_PROVIDER_RESPONSE_BYTES = 16_000_000
 MAX_AUDIO_INPUT_BYTES = 8_000_000
+GO_CHAT_URL = "https://opencode.ai/zen/go/v1/chat/completions"
+GO_CHAT_MODEL = "deepseek-v4.1-flash"
+# Per-process routing tag. It carries no player, credential or save identifiers.
+GO_SESSION = "springhaven-" + uuid.uuid4().hex
+
+# Optional per-request counters. Retries and failover may each make another HTTP request.
+chat_attempts: ContextVar[list[str] | None] = ContextVar("chat_attempts", default=None)
 
 
 class ProviderError(RuntimeError):
@@ -1016,6 +1025,11 @@ class OpenAICompatibleProvider:
                 headers[str(header_name)] = str(header_value)
         elif provider.api_key:
             headers["Authorization"] = f"Bearer {provider.api_key}"
+        go_chat = normalized_capability == "chat" and url == GO_CHAT_URL
+        if go_chat:
+            headers["x-opencode-session"] = GO_SESSION
+            if payload.get("model") == GO_CHAT_MODEL:
+                payload = {**payload, "thinking": {"type": "disabled"}}
         network_proxy = self.settings.proxy_config()
         proxy_mode = str(network_proxy.get("mode", "direct"))
         proxy_url = (
@@ -1026,11 +1040,15 @@ class OpenAICompatibleProvider:
                 timeout=timeout,
                 trust_env=proxy_mode == "system",
             ) as session:
+                trace = chat_attempts.get()
+                if normalized_capability == "chat" and trace is not None:
+                    trace.append("primary" if candidate_id == "primary" else "fallback")
                 async with session.post(
                     url,
                     headers=headers,
                     json=payload,
                     proxy=proxy_url,
+                    allow_redirects=not go_chat,
                 ) as response:
                     chunks: list[bytes] = []
                     response_size = 0

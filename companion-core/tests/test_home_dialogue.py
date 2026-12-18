@@ -50,6 +50,8 @@ class SharedDialogueTests(unittest.IsolatedAsyncioTestCase):
             session.return_value.__aenter__.return_value = client
             self.assertEqual(await home.backup("day"), "reply")
             self.assertIs(session.call_args.kwargs["trust_env"], False)
+            self.assertTrue(client.post.call_args.kwargs["headers"]["x-opencode-session"])
+            self.assertEqual(client.post.call_args.kwargs["json"]["model"],"deepseek-v4.1-flash")
             self.assertEqual(client.post.call_args.args[0], "https://opencode.ai/zen/go/v1/chat/completions")
             self.assertIs(client.post.call_args.kwargs["allow_redirects"], False)
             self.assertNotIn("test-token", str(client.post.call_args.kwargs["json"]))

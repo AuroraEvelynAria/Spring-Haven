@@ -8,7 +8,7 @@ extends Node
 ## 标注(会连带编译其脚本),自定义类型一律用 has_method/get 鸭子判。
 
 const OUT_DIR := "user://menu_review"
-const VERSION_TEXT := "v0.6.0  ·  双团子生活实验室"
+const VERSION_TEXT := "v0.6.0"
 const CHARACTER_NAMES := ["小玲", "小奈", "汐汐"]
 const NAI_TAG_COLOR := Color(0.78, 0.86, 1.0)
 const XIXI_TAG_COLOR := Color(0.494, 0.784, 0.910)
@@ -55,13 +55,15 @@ func _run() -> void:
 	_assert_structure(main_menu)
 	main_menu.call("_toggle_window")
 	_expect(not main_menu.get("_window_card").visible,"Cover.close","收起旧窗景")
-	# 悬停观感取证:动效减法后悬停零几何,直接挂与真实悬停同款的 hover
-	# stylebox(主档 TIER_MAIN=0)拍一张,再由换肤函数还原。
-	var start_button: Button = main_menu.get("_start_button")
-	start_button.add_theme_stylebox_override("normal", main_menu.call("_menu_style", 1, true))
+	main_menu.call("_turn_page",1)
 	await get_tree().create_timer(0.3).timeout
-	await _shot("02-haru-hover-continue")
-	main_menu.call("_refresh_button_skin", start_button, 1)
+	var start_button: Button = main_menu.get("_start_button")
+	_expect(start_button.is_visible_in_tree(), "Pages.journey", "旅程入口")
+	await _shot("02-haru-journey")
+	main_menu.call("_turn_page",2)
+	await get_tree().create_timer(0.3).timeout
+	_expect(main_menu.get("_indoor_room_button").is_visible_in_tree(),"Pages.studio","工坊入口")
+	main_menu.call("_turn_page",0)
 	await get_tree().create_timer(0.3).timeout
 	# 设置面板打开态(外测者第二个高频界面)
 	var settings: Control = main_menu.get("_settings")
@@ -132,51 +134,26 @@ func _assert_structure(main_menu: Node) -> void:
 	# 标题 / 副标题
 	var title: Label = main_menu.get("_title")
 	_expect(title != null and title.text == "春日庭院", "Title.text", "标题文案")
-	var subtitle: Label = main_menu.get("_subtitle")
-	_expect(subtitle != null and subtitle.text == "絮语 · 陪伴 · 三个人的家", "Subtitle.text", "副标题文案")
-	# 分组题
-	var journey_header: Label = main_menu.find_child("JourneyGroupLabel", true, false)
-	_expect(journey_header != null and journey_header.text == "旅 程", "GroupLabel.journey", "旅程分组题")
-	var world_header: Label = main_menu.find_child("WorldGroupLabel", true, false)
-	_expect(world_header != null and world_header.text == "她 们 的 世 界", "GroupLabel.world", "她们的世界分组题")
-	# 六枚按钮:纯文字 Button(动效减法 2026-11-28:图标全退场),
-	# 文案断言(继续旅程的文案随存档动态,两条合法路径都放行)
+	var pages: Array = main_menu.get("_pages")
+	_expect(pages.size()==3 and pages[0].visible and not pages[1].visible and not pages[2].visible,"Pages.initial","默认只看首页")
 	var start_button: Button = main_menu.get("_start_button")
-	_expect(start_button != null and not start_button.has_method("set_icon"), "Button.StartButton", "主按钮存在且为纯文字 Button")
+	_expect(is_instance_valid(start_button),"Button.StartButton","继续旅程")
 	if start_button:
 		var start_text := str(start_button.text)
 		var start_ok := start_text.begins_with("继续「") or start_text == "开始你的旅程"
-		print("MENU_REVIEW assert=Button.StartButton.text value=", start_text)
-		_expect(start_ok, "Button.StartButton.text", "主按钮文案(继续「旅程名」或开始你的旅程)")
-		_expect(
-			start_button.find_children("*", "LineIcon", true, false).is_empty(),
-			"Button.StartButton.noicon",
-			"主按钮无图标",
-		)
-	var secondary_texts := {
-		"NewGameButton": "新旅程",
-		"JourneyLibraryButton": "旅程档案",
-		"LifeLabButton": "团子生活实验室",
-		"CharacterStudioButton": "角色工坊",
-		"SettingsButton": "设置",
-		"SharedHomeButton": "回到双人小家",
-		"IndoorRoomButton": "室内工坊",
+		_expect(start_ok,"Button.StartButton.text","显示活动旅程")
+	var entries := {
+		"NewGameButton":"新旅程", "JourneyLibraryButton":"旅程档案",
+		"LifeLabButton":"团子生活实验室", "CharacterStudioButton":"角色工坊",
+		"SettingsButton":"游戏设置", "SharedHomeButton":"回到双人小家",
+		"IndoorRoomButton":"室内工坊", "Journeys":"我的旅程", "Studios":"工坊与实验室",
 	}
-	for button_name in secondary_texts:
-		var button: Button = main_menu.find_child(str(button_name), true, false) as Button
-		var is_plain := button != null and not button.has_method("set_icon")
-		_expect(is_plain, "Button.%s.type" % button_name, "%s 是纯文字 Button" % button_name)
-		if is_plain:
-			_expect(
-				str(button.text) == str(secondary_texts[button_name]),
-				"Button.%s.text" % button_name,
-				"%s 文案 %s" % [button_name, secondary_texts[button_name]],
-			)
-			_expect(
-				button.find_children("*", "LineIcon", true, false).is_empty(),
-				"Button.%s.noicon" % button_name,
-				"%s 无图标" % button_name,
-			)
+	for id in entries:
+		var button := main_menu.find_child(id,true,false) as Button
+		_expect(button!=null and button.text==entries[id],"Button."+id,"入口和文案")
+		if button:
+			var art := button.get_child(0) as TextureRect
+			_expect(art!=null and art.texture!=null and art.mouse_filter==Control.MOUSE_FILTER_IGNORE,"Art."+id,"插画不挡点击")
 	# 版本行:文案一字不动 + 右下角锚定
 	var version: Label = main_menu.get("_version")
 	_expect(version != null and version.text == VERSION_TEXT, "Version.text", "版本行文案一字不动")

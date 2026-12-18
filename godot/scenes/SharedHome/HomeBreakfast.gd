@@ -24,8 +24,19 @@ var _memory: Memory
 var _retry := 0.0
 var _beat := -1
 var _episode := ""
+var _words: Array = []
+var _flexible := false
+var _plate_topic := ""
 var _table_items: Array[Vector3] = []
 var _tray := Node3D.new()
+var _saucer := Node3D.new()
+var _treat := Node3D.new()
+var _crust := Node3D.new()
+var _spoon := Node3D.new()
+var _favor := ""
+var _receiver := 0
+var _left_on_table := false
+const OFFER_TIME := 4.15
 var _guest := false
 var cook := 0
 var other := 1
@@ -46,6 +57,83 @@ func setup(life: Node, plan: Plan, memory: Memory) -> void:
 	for x in [-0.34,0.34]:
 		plan._panel(_tray,Vector3(x,0.056,0),Vector3(0.038,0.076,0.409),"c38a54")
 	_tray.hide()
+	_build_saucer()
+
+
+# 和餐具挂在同一张桌上。杯碟之间的空隙只放一只小碟，不占玩家的位置。
+func _build_saucer() -> void:
+	_plan.breakfast.add_child(_saucer)
+	_saucer.name = "LittleSaucer"
+	_saucer.scale = Vector3.ONE*0.86
+	_plan._disc(_saucer,Vector3.ZERO,0.104,0.016,"638982")
+	_plan._disc(_saucer,Vector3.UP*0.011,0.099,0.012,"f9f0d6")
+	_plan._disc(_saucer,Vector3.UP*0.018,0.085,0.005,"f0dcb8")
+	_saucer.add_child(_treat)
+	_treat.add_child(_crust)
+	_treat.add_child(_spoon)
+	for i in 2:
+		var piece := Node3D.new()
+		_crust.add_child(piece)
+		piece.position = Vector3(0.031*(i*2-1),0.038,0)
+		piece.rotation.y = -0.18 if i==0 else 0.08
+		_plan._panel(piece,Vector3.ZERO,Vector3(0.052,0.033,0.113),"c47132")
+		_plan._panel(piece,Vector3.UP*0.017,Vector3(0.048,0.009,0.106),"efac50")
+		_plan._panel(piece,Vector3(0,0.02,0.044),Vector3(0.051,0.012,0.025),"874122")
+		for j in 3:
+			_plan._disc(piece,Vector3(-0.011+j*0.009,0.023,-0.033+j*0.022),0.005,0.003,"9c5127")
+	_plan._panel(_spoon,Vector3(0,0.029,-0.036),Vector3(0.016,0.011,0.127),"aa7441")
+	_plan._disc(_spoon,Vector3(0,0.032,0.035),0.039,0.012,"b98147")
+	for i in 7:
+		_plan._disc(_spoon,Vector3(0.016,0.042,0).rotated(Vector3.UP,i*0.51)+Vector3(0,0,0.04),0.01,0.01,"fffdf0")
+	_saucer.hide()
+
+
+func _start_favor() -> void:
+	_favor = _memory.next_favor() if _memory.breakfast_stage<2 and not _memory.stories.unsettled() else ""
+	_left_on_table = false
+	_saucer.hide()
+	if _favor=="":
+		return
+	_receiver = Memory.FAVORS[_favor][0]
+	_spoon.visible = _favor=="sugar"
+	_crust.visible = not _spoon.visible
+	_crust.get_child(0).scale.z = 0.56 if _favor=="split" else 1.0
+	_crust.get_child(1).scale.z = 0.72 if _favor=="split" else 1.0
+	_treat.scale = Vector3.ONE
+
+
+func _give(seconds: float) -> void:
+	# 先把小碟往身边挪一挪，再悄悄推给邻座。落定以后才记这次心意。
+	var side := 1.0 if _receiver==cook else -1.0
+	var slide := smoothstep(0.78,2.14,seconds)
+	_saucer.visible = true
+	_saucer.position = Plan.TABLE+Vector3(side*lerpf(-0.106,0.106,slide),0.793,-0.348-0.012*sin(PI*slide))
+	_saucer.rotation.y = side*(0.18-0.48*slide)
+	if seconds>=2.14 and not _left_on_table:
+		_left_on_table = true
+		cue.emit("plate")
+		if _memory.leave_favor(_favor):
+			_life.quiet_title = Memory.FAVORS[_favor][1]
+			_life._title_until = _life._clock+4.2
+			_save(1)
+
+
+func _favor_pose(i: int, doll: Node3D, side: float) -> void:
+	var seconds := time-SEAT_TIME
+	if seconds<0:
+		return
+	if i!=_receiver:
+		var reach := smoothstep(0.0,0.75,seconds)*(1.0-smoothstep(1.96,2.78,seconds))
+		doll.global_position += Vector3(side*0.096,0,0.078)*reach
+		doll.reach_to(0 if side<0 else 1,_saucer.global_position+Vector3(-side*0.078,0.04,-0.02),reach)
+		doll.head.rotation.y = side*(0.23+0.38*reach-0.45*smoothstep(2.1,2.8,seconds))
+		doll.head.rotation.x += 0.14*reach
+	else:
+		var notice := smoothstep(1.57,2.32,seconds)
+		var look := smoothstep(2.4,3.16,seconds)
+		doll.head.rotation.y = side*(0.08+0.57*look)
+		doll.head.rotation.x += 0.24*notice*(1-look)+0.21*sin(PI*smoothstep(3.1,3.87,seconds))
+		doll.head.rotation.z = side*0.14*sin(PI*look)
 
 
 func active() -> bool:
@@ -82,6 +170,7 @@ func _seat(i: int) -> int:
 
 
 func start() -> void:
+	_life.chores.cancel()
 	_life.offer = ""
 	_life._morning = false
 	_life._greet = [0.0,0.0]
@@ -95,16 +184,29 @@ func start() -> void:
 	_cooking = false
 	_clearing = false
 	_episode = ""
+	_words = []
+	_flexible = false
+	_plate_topic = ""
 	_beat = -1
 	_hands = [false,false]
 	spotted = false
 	seated = [false,false]
-	if _memory.day!=_memory.breakfast_day:
-		_memory.cook = _memory.morning_cook()
-		_memory.breakfast_help = 0
-		_save(0)
+	if _memory.day!=_memory.breakfast_day or _memory.house.used_day!=_memory.day:
+		_memory.start_breakfast()
+		_plan.house.sync(_memory.house)
+		_save(_memory.breakfast_stage)
+	_plan.house.crumbs.hide()
 	cook = _memory.cook
 	other = 1-cook
+	_start_favor()
+	if _memory.breakfast_stage<2:
+		_episode = _memory.breakfast_story()
+		# 小奈早起的两句开场保留，接下来再谈昨天的盘子。
+		if _episode=="turn":
+			_plate_topic = _memory.yesterday_plate()
+		_flexible = _episode in Stories.BREAKFAST_NOTES
+		if _flexible:
+			_life.meeting_planned.emit("breakfast")
 	_guest = not _memory.has_plate()
 	_plan.covered.visible = _memory.has_plate()
 	_plan.strawberry.visible = _memory.stories.unsettled()
@@ -137,6 +239,8 @@ func start() -> void:
 
 
 func status(i: int) -> String:
+	if phase==Phase.SIT and _favor!="" and time>=SEAT_TIME:
+		return "悄悄推过小碟" if i!=_receiver else ("发现了小碟" if _left_on_table else "等早餐")
 	if phase<Phase.SIT and i==other:
 		return "去吃早餐" if _invited else "慢慢醒来"
 	if i==cook and cook==1 and phase==Phase.COOK:
@@ -213,33 +317,42 @@ func _invite() -> void:
 	_life._send(other,"seat1")
 
 
+func topic() -> String:
+	if not _plate_topic.is_empty():
+		return _plate_topic
+	return "found" if _episode=="thanks" else _episode
+
+
+func speaker() -> int:
+	return Stories.BOOK[_episode].first
+
+
+func local_only() -> void:
+	if not _flexible or _words.is_empty():
+		return
+	var offset := 0 if _plate_topic.is_empty() else 2
+	if _beat<offset:
+		_words = []
+	elif _beat==offset:
+		_words = _words.slice(0,offset+1)+["嗯，先趁热吃吧。"]
+
+
 func _play_line() -> void:
 	if _episode=="":
 		return
 	var data: Dictionary = Stories.BOOK[_episode]
 	var n := floori((time-0.8)/3.32)
-	if n>_beat and n<data.lines.size():
+	var offset := 0 if _plate_topic.is_empty() else 2
+	if n>=0 and _words.is_empty():
+		if offset>0:
+			_words = data.lines.slice(0,offset)+_life.dialogue.resolve(topic())
+		else:
+			_words = _life.dialogue.resolve(topic(),data.lines) if _flexible else data.lines
+	if n>_beat and n<_words.size():
 		_beat = n
-		_life.speech.emit((int(data.first)+n)%2,data.lines[n])
-
-
-func _conversation() -> String:
-	var s := _memory.stories
-	if s.unsettled():
-		return "jam"
-	if s.quiet_music() and _memory.day>s.seen.volume:
-		return "sign"
-	if s.seen.get("found",-1)==_memory.day-1:
-		return "thanks"
-	if cook==1:
-		return "turn"
-	if s.seen.has("daisy") and s.seen.daisy<_memory.day and not s.seen.has("thirst"):
-		return "thirst"
-	if s.seen.has("pillow") and s.seen.pillow<_memory.day and not s.seen.has("bakery"):
-		return "bakery"
-	if s.seen.has("breakfast") and not s.seen.has("toast"):
-		return "toast"
-	return ["eggs","toast","berry","crumbs"][_memory.day%4]
+		if _flexible and n>=offset:
+			_life.dialogue.mark(n-offset)
+		_life.speech.emit((int(data.first)+n)%2,_words[n])
 
 
 func tick(delta: float) -> void:
@@ -257,7 +370,7 @@ func tick(delta: float) -> void:
 			elif _plan.strawberry.visible:
 				_life.speech.emit(1,"……草莓。")
 			else:
-				_life.speech.emit(1,"哇，我这份果酱都快溢出来了。")
+				_life.speech.emit(1,_life.dialogue.cue("spot"))
 	match phase:
 		Phase.COOK:
 			if not _arrived(cook,"cook"):
@@ -299,10 +412,14 @@ func tick(delta: float) -> void:
 			if _arrived(cook,"seat0") and _arrived(other,"seat1"):
 				_change(Phase.SIT,"chair")
 		Phase.SIT:
-			if time>=SEAT_TIME:
-				_episode = _conversation()
+			if _favor!="" and time>=SEAT_TIME:
+				_give(time-SEAT_TIME)
+			if time>=SEAT_TIME+(OFFER_TIME if _favor!="" else 0.0):
 				_change(Phase.EAT)
 		Phase.EAT:
+			if _left_on_table:
+				var eaten := smoothstep(2.48+_receiver*0.71,3.62+_receiver*0.71,time)
+				_treat.scale = Vector3.ONE*maxf(0.001,1.0-eaten)
 			_play_line()
 			for i in 2:
 				var bites := clampi(floori((time+0.55-i*0.71)/4.1),0,3)
@@ -314,12 +431,11 @@ func tick(delta: float) -> void:
 			if time>7:
 				_plan.breakfast_mist.emitting = false
 			if time>=maxf(MEAL_TIME,Stories.BOOK[_episode].lines.size()*3.32):
-				_memory.stories.complete(_episode,_memory.day,_memory.hour)
+				_memory.finish_eating(_episode)
 				_plan.show_stories(_memory)
 				_life.meetings_finished += 1
 				# 只认实际吃过的那一口。帮忙做饭或洗碗不应让玩家错过留饭。
-				if (_memory.breakfast_help&4)==0:
-					_memory.stories.complete("packed",_memory.day,_memory.hour)
+				if _memory.has_plate():
 					_plan.place_settings[2].hide()
 					_plan.covered.show()
 					_guest = false
@@ -336,6 +452,7 @@ func tick(delta: float) -> void:
 				return
 			if not _clearing:
 				_plan.juice.hide()
+				_saucer.hide()
 				_plan.jam_jar.hide()
 				_clearing = true
 				cue.emit("clear")
@@ -353,7 +470,7 @@ func tick(delta: float) -> void:
 				_plan.breakfast.hide()
 				_plan.napkin.hide()
 				_change(Phase.DRY,"dry")
-				_life.speech.emit(other,"洗好了，连最后一点面包屑也没啦。")
+				_life.speech.emit(other,_life.dialogue.cue("washed"))
 		Phase.DRY:
 			if time>2.7:
 				_finish()
@@ -361,6 +478,7 @@ func tick(delta: float) -> void:
 
 func _finish() -> void:
 	_memory.breakfast_stage = 3
+	_plan.house.sync(_memory.house)
 	if _memory.breakfast_help!=0:
 		_memory.record("breakfast")
 		_life.together.feedback.emit("一起忙活的早晨，已写进小家手记" if _memory.warning=="" else _memory.warning)
@@ -385,6 +503,10 @@ func take_plate() -> void:
 
 
 func interrupt() -> void:
+	_life.dialogue.cancel()
+	_saucer.hide()
+	_favor = ""
+	_left_on_table = false
 	_retry = _life._clock+3.5
 	joined = false
 	phase = Phase.OFF
@@ -501,6 +623,8 @@ func animate(i: int) -> void:
 			cue.emit("bite")
 		_hands[i] = bite>0.85
 		doll.sit(_plan.chairs[_seat(i)].global_position,t,toward,bite,time)
+		if phase==Phase.SIT and _favor!="":
+			_favor_pose(i,doll,toward)
 		if phase==Phase.EAT and _episode=="jam":
 			# 起先各自盯着盘子。等小玲说完抱歉，再慢慢抬头对视。
 			var thaw := smoothstep(5.5+i*0.6,8.0+i*0.6,time)

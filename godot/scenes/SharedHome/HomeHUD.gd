@@ -7,7 +7,8 @@ const Together := preload("res://scenes/SharedHome/HomeTogether.gd")
 const Memory := preload("res://scenes/SharedHome/HomeMemory.gd")
 const Journal := preload("res://scenes/SharedHome/HomeJournal.gd")
 const Paper := preload("res://scripts/ui/MorningPaper.gd")
-const INK := Paper.INK
+const Ink := preload("res://scenes/SharedHome/HomeInk.gd")
+const INK := Ink.INK
 const PAPER := Paper.PAPER
 const ACTIVE := Color("e2b78d")
 const DARK := Color("333628ed")
@@ -17,10 +18,31 @@ var _note := PanelContainer.new()
 var _note_time := 0.0
 var _home: Node3D
 var _clock: Label
-var _top := HBoxContainer.new()
-var _bar := VBoxContainer.new()
-var _switches := GridContainer.new()
+
+var _time_tab: Button
+var _date: Label
+var _landscape: TextureRect
+var _top_sheet: PanelContainer
+var _shelf: PanelContainer
+var _tools: PanelContainer
+var _pause_icon: LucideIcon
+var _camera_icon: LucideIcon
+var _menu_icon: LucideIcon
+var _lines: Array[Label] = []
+var _names: Array[Label] = []
+var _mail: Button
+var quiet := false
+var _paused := false
+var _tracking := false
+var _walk_hint := 0.0
+var _bar := HBoxContainer.new()
+var _switches: GridContainer
+var _faces: Array[Ink.Face] = []
+var _lights: Array[LucideIcon] = []
+var _speaker: Label
+var _tail: Polygon2D
 var _tip: Label
+var _aim := Panel.new()
 var _bubble: Label
 var _who := -1
 var _duration := 0.0
@@ -28,10 +50,8 @@ var _notice: Label
 var _notice_time := 0.0
 var _friends: Array[Button] = []
 var _lamps: Array[Button] = []
-var _pause: Button
 var _api: Button
-var _view: Button
-var _auto: Button
+var _dialogue_info: Label
 var _story: Label
 var _brunch: Button
 var _move_table: Button
@@ -48,7 +68,7 @@ var _meter := ProgressBar.new()
 
 
 func _style(color: Color, radius := 5) -> StyleBoxFlat:
-	return Paper.sheet(color,14,8,radius>4)
+	return Ink.paper(color,14 if radius>4 else 4,14,7)
 
 
 func _accent(button: Button) -> void:
@@ -59,14 +79,160 @@ func _accent(button: Button) -> void:
 
 
 func _toggle_drawer() -> void:
-	_drawer.visible = not _drawer.visible
-	_bar.get_node("MoreHomeActions").text = "收起布置    －" if _drawer.visible else "灯光与布置   ＋"
-	_bar.reset_size.call_deferred()
+	drawer(not _tools.visible)
+
+
+func drawer(open: bool) -> void:
+	_tools.visible = open
+	_drawer.visible = open
+	_menu_icon.icon_name = "x" if open else "menu"
+	if open:
+		_tools.reset_size()
+
+
+func drawer_open() -> bool:
+	return _tools.visible
+
+
+func quiet_view(hide_ui: bool) -> void:
+	drawer(false)
+	quiet = hide_ui
+	visible = not quiet
+	if quiet:
+		_notice_time = 0
+
+
+func _do(action: Callable) -> void:
+	drawer(false)
+	action.call()
+
+
+func _clock_face() -> void:
+	_time_tab = Ink.hit(self,Vector2(199,66),"切换时段   H",_do.bind(_home.jump_period),true)
+	_time_tab.size = _time_tab.custom_minimum_size
+	_time_tab.position = Vector2(24,22)
+	_landscape = Ink.picture(_time_tab,Ink.SUN,Vector2(-4,-3),72)
+	_clock = Ink.caption(_time_tab,Vector2(77,3),110,36,30)
+	_clock.add_theme_font_override("font",Ink.Digits)
+	_date = Ink.caption(_time_tab,Vector2(77,36),116,24,15,Ink.SOFT)
+
+
+func _controls() -> void:
+	var top := HBoxContainer.new()
+	_top_sheet = Ink.strip(self,top,22,6)
+	_pause_icon = Ink.icon(top,"pause","暂停   P",_home.toggle_pause)
+	_camera_icon = Ink.icon(top,"camera","自动跟拍   C",_home.toggle_watch)
+	_menu_icon = Ink.icon(top,"menu","小家菜单",_toggle_drawer)
+	_menu_icon.get_parent().name = "MoreHomeActions"
+	add_child(_bar)
+	_bar.add_theme_constant_override("separation",10)
+	for i in 2:
+		var b := Ink.hit(_bar,Vector2(156,58),"",_do.bind(_home.watch.bind(i)),true)
+		var portrait := Ink.picture(b,Ink.PORTRAITS[i],Vector2(-4,-6),66)
+		var face := Ink.Face.new()
+		portrait.add_child(face)
+		_faces.append(face)
+		var title := Ink.caption(b,Vector2(65,4),86,24,18,Ink.FOCUS)
+		title.add_theme_font_override("font",Paper.HAND)
+		_names.append(title)
+		_lines.append(Ink.caption(b,Vector2(65,28),89,22,14,Ink.SOFT))
+		_friends.append(b)
+	var dock := HBoxContainer.new()
+	_shelf = Ink.strip(self,dock,23,8)
+	var actions := [_home.notebook.bind(0),_home.notebook.bind(1),_home.editor.begin,_home.toggle_view]
+	for i in 4:
+		var b := Ink.hit(dock,Vector2(59,62),["一起做点事   Q","小家手记   J","布置小家   Z","走进小家   Tab"][i],_do.bind(actions[i]))
+		Ink.picture(b,Ink.ACTIONS[i],Vector2(10,0),39)
+		var caption := Ink.caption(b,Vector2(0,37),59,22,15)
+		caption.text = ["邀约","手记","布置","进屋"][i]
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mail = _button(self,"",_home.notebook.bind(3))
+	_mail.visible = not _home.memory.away.rows.is_empty()
+	if _mail.visible:
+		_mail.text = "留给你的 %d 件小事   N"%_home.memory.away.rows.size()
+		_mail.position = Vector2(24,99)
+
+
+func _section(title: String) -> GridContainer:
+	var label := Label.new()
+	label.text = title
+	label.add_theme_color_override("font_color",Ink.FOCUS)
+	label.add_theme_font_override("font",Paper.HAND)
+	label.add_theme_font_size_override("font_size",18)
+	label.custom_minimum_size.y = 34
+	var line := Ink.paper(Color.TRANSPARENT,0,0,4)
+	line.border_width_bottom = 1
+	line.border_color = Color("dbcdb6")
+	label.add_theme_stylebox_override("normal",line)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_drawer.add_child(label)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation",8)
+	grid.add_theme_constant_override("v_separation",3)
+	_drawer.add_child(grid)
+	return grid
+
+
+func _tool(parent: GridContainer, glyph: String, title: String, action: Callable, keep_open := false) -> Button:
+	var b := _button(parent,title,action if keep_open else _do.bind(action))
+	b.custom_minimum_size = Vector2(148,34)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var mark := Ink.detail(b,glyph,Vector2(6,7))
+	if parent==_switches:
+		_lights.append(mark)
+	for state in ["normal","hover","pressed"]:
+		var bg := Ink.paper(Color.TRANSPARENT if state=="normal" else Color("efdfc4"),8,6,4)
+		bg.content_margin_left = 32
+		b.add_theme_stylebox_override(state,bg)
+	return b
+
+
+func _build_tools() -> void:
+	_tools = PanelContainer.new()
+	_tools.add_theme_stylebox_override("panel",Ink.paper(Ink.SHEET,16,18,14,true))
+	_tools.add_child(_drawer)
+	_drawer.add_theme_constant_override("separation",5)
+	var daily := _section("小家日常")
+	_brunch = _tool(daily,"utensils","跳到早餐   B",_home.breakfast_button)
+	_brunch.tooltip_text = "快进到下一次早餐，正在吃早饭时可以随时加入"
+	_tool(daily,"coffee","约喝茶   T",_home.life.invite)
+	_tool(daily,"book-open","故事簿   K",_home.notebook.bind(2))
+	_tool(daily,"list-checks","家务簿   U",_home.notebook.bind(4))
+	_tool(daily,"refrigerator","打开冰箱   I",_home.pantry.open)
+	_move_table = _tool(daily,"move","移动桌椅   M",_home.change_layout)
+	_switches = _section("房间灯光")
+	for i in 4:
+		var light := _tool(_switches,"lightbulb",Plan.ROOMS[i],_home.toggle_light.bind(i),true)
+		light.tooltip_text = "切换房间灯光，再按两次恢复自动感应"
+		_lamps.append(light)
+	var view := _section("观察与对话")
+	_tool(view,"house","全屋视角   0",_home.watch.bind(-1))
+	_tool(view,"scan-eye","她们的视线   V",func(): _home.vision_view = not _home.vision_view)
+	_api = _tool(view,"message-circle","联网优先",func(): _home.set_dialogue(not _home.dialogue.enabled),true)
+	_api.tooltip_text = "切换本地台词或模型。模型可收到角色人设、心情、活动和相关小家经历。F8 查看来源。"
+	_tool(view,"messages-square","对白来源   F8",toggle_dialogue_info)
+	var clean := _tool(view,"eye-off","隐藏界面   F9",quiet_view.bind(true))
+	clean.tooltip_text = "再按 F9、Esc 或点鼠标右键恢复界面"
+	_tool(view,"log-out","返回菜单" if _home.closed.get_connections().is_empty() else "返回工坊",_home.leave)
+	var hint := Label.new()
+	hint.text = "拖动平移    滚轮缩放    右键回全屋"
+	hint.add_theme_color_override("font_color",Ink.SOFT)
+	hint.add_theme_font_override("font",Ink.Pen)
+	hint.add_theme_font_size_override("font_size",14)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.custom_minimum_size.y = 29
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_drawer.add_child(hint)
+	drawer(false)
 
 
 func _button(parent: Node, text: String, action: Callable, size := 15) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font",Ink.Pen)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",size)
 	for state in ["normal","hover","pressed","disabled"]:
@@ -82,6 +248,7 @@ func _button(parent: Node, text: String, action: Callable, size := 15) -> Button
 func _label(size: int, light := false) -> Label:
 	var label := Label.new()
 	add_child(label)
+	label.add_theme_font_override("font",Ink.Pen)
 	label.add_theme_font_size_override("font_size",size)
 	label.add_theme_stylebox_override("normal",_style(PAPER if light else DARK,12))
 	label.add_theme_color_override("font_color",INK if light else PAPER)
@@ -93,64 +260,15 @@ func _label(size: int, light := false) -> Label:
 func build(home: Node3D) -> void:
 	_home = home
 	layer = 7
-	_clock = _label(19,true)
-	_clock.position = Vector2(22,20)
-	_clock.add_theme_color_override("font_color",Paper.PINE)
-	_clock.add_theme_font_override("font",Paper.HAND)
-	add_child(_top)
-	_top.add_theme_constant_override("separation",8)
-	_pause = _button(_top,"暂停",home.toggle_pause)
-	_button(_top,"换时段",home.jump_period)
-	_button(_top,"约喝茶",home.life.invite)
-	_view = _button(_top,"走进小家  Tab",home.toggle_view)
-	_accent(_view)
-	_button(_top,"返回菜单" if home.closed.get_connections().is_empty() else "返回工坊",home.leave)
-	add_child(_bar)
-	_bar.add_theme_constant_override("separation",8)
+	_clock_face()
+	_controls()
 	_story = _label(16)
 	_story.hide()
-	for i in 2:
-		var b := _button(_bar,"",home.watch.bind(i),16)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(188,65)
-		var style := _style(PAPER)
-		style.border_width_left = 5
-		style.border_color = Paper.MOSS if i==0 else Paper.SEAL
-		b.add_theme_stylebox_override("normal",style)
-		_friends.append(b)
-	var cameras := HBoxContainer.new()
-	_bar.add_child(cameras)
-	_button(cameras,"全屋  0",home.watch.bind(-1),15).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_auto = _button(cameras,"跟拍  C",home.toggle_watch,15)
-	_auto.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_auto.tooltip_text = "她们说话时自动拉近镜头。拖动或缩放切回手动。"
-	var invite := _button(_bar,"一起做点事    Q",home.notebook.bind(0),16)
-	_accent(invite)
-	var pages := HBoxContainer.new()
-	_bar.add_child(pages)
-	_button(pages,"手记  J",home.notebook.bind(1)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(pages,"故事  K",home.notebook.bind(2)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_brunch = _button(_bar,"跳到早餐   B",home.breakfast_button,15)
-	_brunch.tooltip_text = "快进到下一次早餐，正在吃早饭时可以随时加入"
-	var more := _button(_bar,"灯光与布置   ＋",_toggle_drawer)
-	more.name = "MoreHomeActions"
-	more.tooltip_text = "调整灯光、移动餐桌、观察视线或切换对话模式"
-	_bar.add_child(_drawer)
-	_drawer.hide()
-	_drawer.add_theme_constant_override("separation",6)
-	_switches.columns = 2
-	_drawer.add_child(_switches)
-	_switches.add_theme_constant_override("h_separation",6)
-	_switches.add_theme_constant_override("v_separation",6)
-	for i in 4:
-		var light := _button(_switches,Plan.ROOMS[i],home.toggle_light.bind(i),14)
-		light.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		light.tooltip_text = "切换房间灯光，再按两次恢复自动感应"
-		_lamps.append(light)
-	_move_table = _button(_drawer,"移动餐桌   M",home.change_layout,15)
-	_button(_drawer,"她们的视线   V",func(): home.vision_view = not home.vision_view)
-	_api = _button(_drawer,"联网对话",func(): home.set_dialogue(not home.dialogue.enabled))
-	_api.tooltip_text = "点击切换联网对话或本地台词。联网仅发送活动与时段。"
+	_build_tools()
+	_dialogue_info = _label(15,true)
+	_dialogue_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_dialogue_info.add_theme_constant_override("line_spacing",5)
+	_dialogue_info.hide()
 	_plate = _button(self,"吃掉留给你的吐司   Y",home.breakfast.take_plate,16)
 	_accent(_plate)
 	_plate.hide()
@@ -160,15 +278,32 @@ func build(home: Node3D) -> void:
 	_breakfast_action = _button(self,"",_breakfast_help,16)
 	_accent(_breakfast_action)
 	_breakfast_action.hide()
-	_tip = _label(14)
+	_aim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_aim.size = Vector2(8,8)
+	var dot := Ink.paper(PAPER,4)
+	dot.set_border_width_all(1)
+	dot.border_color = DARK
+	_aim.add_theme_stylebox_override("panel",dot)
+	_aim.hide()
+	add_child(_aim)
+	_tip = _label(16)
 	_notice = _label(16)
 	_notice.hide()
-	_bubble = _label(17,true)
+	_bubble = _label(18,true)
+	_bubble.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_speaker = Ink.caption(_bubble,Vector2(6,5),48,28,15,Color.WHITE)
+	_speaker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tail = Polygon2D.new()
+	_tail.polygon = PackedVector2Array([Vector2(-8,-2),Vector2(2,7),Vector2(8,-2)])
+	_tail.color = PAPER
+	_tail.antialiased = true
+	_bubble.add_child(_tail)
 	_bubble.hide()
 	_offer = _button(self,"",home.accept_offer)
 	_offer.add_theme_stylebox_override("normal",_style(ACTIVE))
 	_offer.hide()
 	_build_activity()
+	add_child(_tools)
 	add_child(journal)
 	view_changed()
 
@@ -262,17 +397,26 @@ func refresh_activity() -> void:
 
 func view_changed() -> void:
 	var walking: bool = _home.player != null
+	_walk_hint = 5.0 if walking else 0.0
 	_bar.visible = not walking
-	_top.visible = not walking
+	_top_sheet.visible = not walking
+	_shelf.visible = not walking
+	drawer(false)
+
+
+func toggle_dialogue_info() -> void:
+	_dialogue_info.visible = not _dialogue_info.visible
 
 
 func speak(i: int, text: String) -> void:
 	_who = i
 	_duration = 3.72
-	_bubble.text = Life.NAMES[i]+"   "+text
-	var sheet := _style(PAPER)
-	sheet.border_width_bottom = 3
-	sheet.border_color = Paper.MOSS if i==0 else Paper.SEAL
+	_bubble.text = text
+	var sheet := Ink.paper(PAPER,18,16,9,true)
+	sheet.content_margin_left = 65
+	_speaker.text = Life.NAMES[i]
+	var tint := Color("41776a") if i==0 else Color("a34f35")
+	_speaker.add_theme_stylebox_override("normal",Ink.paper(tint,14,0,0))
 	_bubble.add_theme_stylebox_override("normal",sheet)
 	if _home.together.task=="read":
 		_duration = 4.0
@@ -313,24 +457,24 @@ func refresh(delta: float) -> void:
 	var life: Life = _home.life
 	var meal := life.breakfast
 	_brunch.text = ("退出早餐   X" if meal.joined else "加入早餐   B") if meal.active() else "跳到早餐   B"
-	_brunch.visible = not meal.active() or meal.joined
-	_plate.visible = _home.memory.has_plate() and not meal.active() and not life.paused and not life.together.active()
+	_brunch.visible = true
+	_plate.visible = not walking and _home.memory.has_plate() and not meal.active() and not life.paused and not life.together.active()
 	if _plate.visible:
 		_plate.reset_size()
 		_plate.position = Vector2((size.x-_plate.size.x)/2,size.y-67)
-	_move_table.tooltip_text = "当前位置  "+Plan.ARRANGEMENTS[_home.plan.layout]+"    ·    V 查看两人的视线"
+	_move_table.tooltip_text = "当前位置  "+("自由布置" if _home.memory.furniture.has("table") else Plan.ARRANGEMENTS[_home.plan.layout])+"    ·    V 查看两人的视线"
 	_move_table.text = "等空位搬桌   M" if _home._layout_due>=0 else "移动桌椅   M"
 	if not life.paused:
 		_note_time = maxf(0,_note_time-delta)
 	_note.visible = _note_time>0 and not life.paused and not meal.active()
 	if _note.visible:
-		_note.position = Vector2(size.x-_note.size.x-45,185 if _home.vision_view else 95)
+		_note.position = Vector2(size.x-_note.size.x-45,95)
 		_note.modulate.a = minf(smoothstep(0,0.28,_note_time),smoothstep(0,0.18,5.0-_note_time))
 	_vision.visible = _home.vision_view
 	if _vision.visible:
 		_vision.text = _vision_status(0)+"     /     "+_vision_status(1)+"     ·    V"
 		_vision.reset_size()
-		_vision.position = Vector2(size.x-_vision.size.x-22,123 if _notice_time>0 else 72)
+		_vision.position = Vector2(24, (148 if _mail.visible else 105) + (_dialogue_info.size.y+8 if _dialogue_info.visible else 0))
 	_breakfast_action.visible = meal.active() and not life.paused
 	if _breakfast_action.visible:
 		var help := "加入  B"
@@ -345,8 +489,15 @@ func refresh(delta: float) -> void:
 		_breakfast_action.text = caption+"    ·    "+help
 		_breakfast_action.reset_size()
 		_breakfast_action.position = Vector2((size.x-_breakfast_action.size.x)*0.5,size.y-68)
-	_offer.visible = not life.offer.is_empty() and not life.paused
-	if _offer.visible:
+	_offer.visible = (not life.offer.is_empty() or life.chores.active()) and not life.paused
+	_offer.disabled = life.chores.active() and life.chores.helped
+	if _offer.visible and life.chores.active():
+		var task := life.chores
+		var phrase: String = task.House.JOBS[task.job][3]
+		_offer.text = "一起"+task.label()+"中" if task.helped else "帮"+Life.NAMES[task.worker]+phrase+"   G"
+		_offer.reset_size()
+		_offer.position = Vector2(22,size.y-_offer.size.y-19)
+	elif _offer.visible:
 		var index := Memory.TASKS.find(life.offer)
 		_offer.text = "答应"+Life.NAMES[Memory.PARTNERS[index]]+"  ·  "+Together.TITLES[index]+"   G"
 		_offer.reset_size()
@@ -356,11 +507,16 @@ func refresh(delta: float) -> void:
 		time = "晨光"
 	if _home.night_skip():
 		time = "熟睡中  ×7"
-	_auto.modulate = Color("c7e1bf") if _home.auto_watch else Color.WHITE
 	_story.visible = (life.episode!="" and life._shared>=0 or life.quiet_title!="") and not life.paused
 	if _note.visible:
 		_story.visible = false
-	if _story.visible and life.quiet_title!="":
+	if life.chores.active() and not life.paused:
+		_story.visible = true
+		_story.text = Life.NAMES[life.chores.worker]+"在"+life.chores.label()+"     ·     U  家务簿"
+	elif life.sharing!="" and not life.paused:
+		_story.visible = true
+		_story.text = "你不在的时候   /   "+life.Stories.BOOK[life.sharing].title+"     ·     N  重读"
+	elif _story.visible and life.quiet_title!="":
 		_story.text = "悄悄做的小事   /   "+life.quiet_title
 	elif _story.visible:
 		_story.text = "小玲与小奈   /   "+life.Stories.BOOK[life.episode].title+"     ·     K  故事簿"
@@ -370,51 +526,87 @@ func refresh(delta: float) -> void:
 	var room: String = Plan.ROOMS[Plan.room_at(_home.player.position)] if walking else "双人小家"
 	if _home._at_breakfast:
 		room = "餐厨"
-	_clock.text = room+"   ·   第 %d 天   " % _home.memory.day+sun.clock_text()+"  "+time
-	_clock.reset_size()
-	_pause.text = "继续" if life.paused else "暂停"
+	_clock.text = sun.clock_text()
+	_date.text = ("%s   %s" % [room,time]) if walking else ("第 %d 天  ·  %s"%[_home.memory.day,time])
+	if not walking and _home.memory.day>=10:
+		_date.text = "第%d天 · %s"%[_home.memory.day,time]
+	if _home.night_skip():
+		_date.text = "熟睡中  ×7"
+	_landscape.texture = Ink.MOON if sun.period()=="night" else (Ink.DUSK if sun.period()=="gold" and sun.hour>=12 else Ink.SUN)
+	if _paused!=life.paused:
+		_paused = life.paused
+		_pause_icon.icon_name = "play" if _paused else "pause"
+		_pause_icon.get_parent().tooltip_text = "继续生活   P" if _paused else "暂停   P"
+	if _tracking!=_home.auto_watch:
+		_tracking = _home.auto_watch
+		_camera_icon.icon_name = "focus" if _tracking else "camera"
+		_camera_icon.tint = Ink.FOCUS if _tracking else Ink.INK
+		_camera_icon.get_parent().tooltip_text = "停止跟拍   C" if _tracking else "自动跟拍   C"
 	_api.text = "联网优先" if _home.dialogue.enabled else "本地台词"
-	_top.position = Vector2(size.x-_top.size.x-22,20)
-	_bar.position = Vector2(22,80)
+	if _dialogue_info.visible:
+		_dialogue_info.text = _home.dialogue.summary()
+		_dialogue_info.reset_size()
+		_dialogue_info.position = Vector2(24,148 if _mail.visible else 105)
+	_top_sheet.position = Vector2(size.x-_top_sheet.size.x-24,22)
+	_tools.position = Vector2(size.x-_tools.size.x-24,80)
+	_shelf.position = size-_shelf.size-Vector2(24,20)
+	_bar.position = Vector2(24,size.y-_bar.size.y-24)
+	var immersive: bool = life.together.active() and not life.paused
+	_bar.visible = not walking and not immersive
+	_shelf.visible = not walking and not immersive
+	_mail.visible = not walking and not immersive and not _home.memory.away.rows.is_empty() and not _tools.visible
+	if _offer.visible and not walking:
+		_offer.position = Vector2(24,_bar.position.y-_offer.size.y-12)
 	for i in 2:
 		var current: String = Plan.ROOMS[Plan.room_at(life.agents[i].position)]
 		var line: String = life.status(i)
-		if line.begins_with("去"):
-			line = line.split(" · ")[0]
-		_friends[i].text = "%s   %s     %s\n%s  ·  %s" % ["●" if _home.follow==i else str(i+1),Life.NAMES[i],current,line,life.mood(i)]
+		_friends[i].tooltip_text = "%s   ·   %s   ·   %s\n跟随%s   %d"%[current,line,life.mood(i),Life.NAMES[i],i+1]
+		_names[i].text = Life.NAMES[i]+("   ◉" if _home.follow==i else "")
+		_lines[i].text = line.split(" · ")[0]
+		_faces[i].update_face(life.sleeping[i],life.visuals[i].eyes[0].scale.y<0.03,_duration>0 and i==_who)
 	for i in 4:
-		var symbol := "◉" if sun.energy[i]>0.15 else "○"
-		_lamps[i].text = symbol+" "+Plan.ROOMS[i]
-		_lamps[i].modulate = Color.WHITE if sun.lamp_modes[i]==0 else Color("ffce93")
-	var message := "拖动平移   ·   滚轮缩放   ·   点角色跟随   ·   右键看全屋"
+		var on: bool = sun.energy[i]>0.15
+		var glyph := "lightbulb" if on else "lightbulb-off"
+		if _lights[i].icon_name!=glyph:
+			_lights[i].icon_name = glyph
+		var tint := Color("b5702f") if on else Ink.SOFT
+		if _lights[i].tint!=tint:
+			_lights[i].tint = tint
+		var mode := "自动" if sun.lamp_modes[i]==0 else ("常亮" if sun.lamp_modes[i]>0 else "关闭")
+		_lamps[i].text = Plan.ROOMS[i]+"   "+mode
+	var message := ""
 	if walking:
-		var near: int = _home.nearby()
-		var prompt: String = "E 和"+Life.NAMES[near]+"打招呼   ·   " if near>=0 else ""
-		if _home.seat:
-			message = "F 起身   ·   J 手记   ·   T 约喝茶   ·   Tab 俯视"
-		else:
-			if _home.can_sit():
-				prompt += "F 坐到茶几旁   ·   "
-			var station := life.together.current_station()
-			if station>=0:
-				prompt += "R "+Together.TITLES[station]+"   ·   "
-			message = prompt+"Q 邀约   ·   J 手记   ·   WASD 走动   ·   L 灯   ·   Tab 俯视"
-	if meal.active():
-		message = ("X 离开   ·   " if meal.joined else "")+"Tab 切换视角"
-	elif not walking:
-		message = "V 视线   ·   拖动平移   ·   滚轮缩放   ·   右键看全屋"
-	if _plate.visible:
-		message = "餐桌上有张小纸条"
+		_walk_hint = maxf(0.0,_walk_hint-delta)
+		var focus: Dictionary = _home.Focus.pick(_home)
+		var joined: bool = meal.active() and meal.joined
+		_aim.visible = not life.paused and not joined and not life.together.active() and not _home.seat
+		_aim.position = (size-_aim.size)*0.5
+		_aim.modulate.a = 0.56 if focus.is_empty() else 1.0
+		if not focus.is_empty():
+			message = "E   ·   "+focus.hint
+		elif _walk_hint>0 and not meal.active() and not _offer.visible:
+			message = "WASD  走动     E / 左键  互动     Tab  俯视"
+		# 第一人称只留一个底部操作区。对话气泡在操作区上方独立排版。
+		_plate.hide()
+		_story.hide()
+		_offer.visible = _offer.visible and message.is_empty() and not meal.active() and not life.together.active()
+		_breakfast_action.visible = _breakfast_action.visible and message.is_empty()
+		if joined:
+			_breakfast_action.text += "    ·    X  离开"
+			_breakfast_action.reset_size()
+			_breakfast_action.position.x = (size.x-_breakfast_action.size.x)*0.5
+	else:
+		_aim.hide()
 	if life.paused:
-		message = "生活已暂停   ·   按 P 继续"
+		message = "已暂停    P  继续"
 	_tip.text = message
-	_tip.visible = not life.together.active() or life.paused
+	_tip.visible = not journal.visible and not message.is_empty() and (not life.together.active() or life.paused)
 	if life.together.active():
 		refresh_activity()
 		_activity.visible = not life.paused
 		_activity.position = Vector2((size.x-_activity.size.x)*0.5,size.y-_activity.size.y-22)
 	_tip.reset_size()
-	_tip.position = Vector2(size.x-_tip.size.x-22,size.y-_tip.size.y-19)
+	_tip.position = Vector2((size.x-_tip.size.x)*0.5,22 if life.paused else size.y-_tip.size.y-19)
 	if not life.paused:
 		_notice_time -= delta
 	_notice.visible = _notice_time>0
@@ -426,9 +618,22 @@ func refresh(delta: float) -> void:
 		var camera := get_viewport().get_camera_3d()
 		var p: Vector3 = life.visuals[_who].head.global_position+Vector3.UP*0.65
 		var point := camera.unproject_position(p)
-		var margin := 126 if life.together.active() or _story.visible or meal.active() else 85
+		var margin := 124 if life.together.active() or _story.visible or meal.active() else 100
 		if walking or camera.is_position_behind(p) or not Rect2(Vector2.ZERO,size).has_point(point):
 			point = Vector2(size.x*0.5,size.y-margin)
-		_bubble.position = Vector2(clampf(point.x-_bubble.size.x*0.5,12,size.x-_bubble.size.x-12),
-			clampf(point.y-_bubble.size.y,75,size.y-_bubble.size.y-margin))
+		var bounds := Rect2(Vector2(12,96),Vector2(size.x-24,size.y-margin-96))
+		if _tools.visible:
+			bounds.end.x = _tools.position.x-12
+		if _dialogue_info.visible:
+			bounds.position.x = _dialogue_info.get_global_rect().end.x+12
+			bounds.size.x -= bounds.position.x-12
+		if bounds.size.x<_bubble.size.x:
+			bounds.position.x = 12
+			bounds.size.x = size.x-24
+			bounds.position.y = _dialogue_info.get_global_rect().end.y+8
+		_bubble.position = Vector2(clampf(point.x-_bubble.size.x*0.5,bounds.position.x,bounds.end.x-_bubble.size.x),
+			clampf(point.y-_bubble.size.y,bounds.position.y,size.y-_bubble.size.y-margin))
+		_speaker.position.y = (_bubble.size.y-_speaker.size.y)*0.5
+		_tail.position = Vector2(clampf(point.x-_bubble.position.x,20,_bubble.size.x-20),_bubble.size.y-1)
+		_tail.visible = not walking
 		_bubble.modulate.a = minf(1,_duration*4)

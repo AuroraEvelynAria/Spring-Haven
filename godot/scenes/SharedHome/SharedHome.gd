@@ -2,6 +2,9 @@ extends Node3D
 
 signal closed
 
+const Focus := preload("res://scenes/SharedHome/HomeFocus.gd")
+var _seat_yaw := 0.0
+var _tap_left := 0.0
 const Plan := preload("res://scenes/SharedHome/HomePlan.gd")
 const Life := preload("res://scenes/SharedHome/HomeLife.gd")
 const Lighting := preload("res://scenes/SharedHome/HomeLight.gd")
@@ -17,6 +20,7 @@ const OVERHEAD := Vector3(4.2, 21, 20) * 0.48
 @export var memory_path := ""
 
 var plan := Plan.new()
+var layout := preload("res://scenes/SharedHome/HomeLayout.gd").new()
 var life := Life.new()
 var memory: Memory = life.memory
 var together: Together = life.together
@@ -31,6 +35,8 @@ var sun := Lighting.new()
 var sounds := preload("res://scenes/SharedHome/HomeSounds.gd").new()
 var dialogue := Dialogue.new()
 var hud := HUD.new()
+var pantry := preload("res://scenes/SharedHome/HomePantry.gd").new()
+var editor := preload("res://scenes/SharedHome/HomeEditor.gd").new()
 var overview := Camera3D.new()
 var player: Player
 var seat: Camera3D
@@ -52,12 +58,27 @@ var _opened := false
 
 func _ready() -> void:
 	var global := get_node_or_null("/root/Global")
+	var preferences := get_node_or_null("/root/Settings")
+	if preferences:
+		memory.local_only = bool(preferences.settings.welcome.local_lines)
+	if get_tree().has_meta("welcome_visit"):
+		get_tree().remove_meta("welcome_visit")
+		memory_path = ":memory:"
+		memory.local_only = true
+		memory.warning = "临时参观，本次手记不写入存档"
 	if memory_path.is_empty() and global and global.is_state_loaded():
 		memory_path = "user://SpringHaven/shared_home/%s.json" % global.get_active_save_id()
 	if memory_path.is_empty():
 		memory.warning = "未载入旅程，本次手记不写入存档"
 	elif memory_path!=":memory:":
 		memory.open(memory_path)
+		if memory.away.resume(memory,int(Time.get_unix_time_from_system())):
+			memory.save()
+	# 引导只覆盖这一次进入的旅程。其他手记沿用自己保存的开关。
+	if get_tree().has_meta("welcome_local_lines"):
+		memory.local_only = bool(get_tree().get_meta("welcome_local_lines"))
+		get_tree().remove_meta("welcome_local_lines")
+		memory.save()
 	_opened = true
 	sun.hour = memory.hour
 	_old_msaa = get_viewport().msaa_3d
@@ -65,7 +86,14 @@ func _ready() -> void:
 	var region := NavigationRegion3D.new()
 	add_child(region)
 	region.add_child(plan)
+	Focus.setup(plan)
 	plan.set_layout(memory.layout)
+	layout.setup(plan)
+	if not memory.furniture.is_empty():
+		layout.apply(memory.furniture)
+		if layout.validate(memory.furniture,[])!="" or not layout.reachable(Life.new_mesh(),[]):
+			layout.apply({})
+			memory.warning = "之前的布置会挡路，暂时使用原来的摆法"
 	plan.apply_memory(memory)
 	add_child(sun)
 	sun.setup(plan)
@@ -76,19 +104,32 @@ func _ready() -> void:
 	overview.make_current()
 	_position_camera()
 	add_child(dialogue)
+	var journey := ""
+	if global and global.is_state_loaded() and memory_path=="user://SpringHaven/shared_home/%s.json"%global.get_active_save_id():
+		journey = global.get_active_save_id()
+	dialogue.setup(memory,get_node_or_null("/root/CompanionCore"),journey)
+	life.dialogue = dialogue
 	dialogue.enabled = online_dialogue and not memory.local_only and DisplayServer.get_name()!="headless"
 	add_child(life)
 	life.meeting_planned.connect(_prepare_lines)
-	dialogue.received.connect(_receive_lines)
 	life.setup(plan,region)
 	add_child(hud)
 	hud.build(self)
+	var overlay := CanvasLayer.new()
+	overlay.layer = hud.layer+1
+	add_child(overlay)
+	overlay.add_child(editor)
+	editor.build(self)
+	overlay.add_child(pantry)
+	pantry.build(self)
+	life.speech.connect(dialogue.heard)
 	life.speech.connect(hud.speak)
 	together.feedback.connect(hud.notice)
 	add_child(sounds)
 	life.record_playing.connect(sounds.record)
 	life.small_sound.connect(sounds.play_detail)
 	breakfast.cue.connect(sounds.breakfast_cue)
+	life.chores.kitchen_cue.connect(sounds.breakfast_cue)
 	together.changed.connect(sounds.follow.bind(together))
 	together.changed.connect(hud.refresh_activity)
 	if not memory.warning.is_empty():
@@ -104,12 +145,13 @@ func _exit_tree() -> void:
 
 
 func _prepare_lines(event: String) -> void:
-	dialogue.request(event,sun.period())
-
-
-func _receive_lines(event: String, pair: Array) -> void:
-	if event==life.meeting and life.episode.is_empty() and life.lines.is_empty():
-		life.lines = pair
+	var breakfast_scene := event=="breakfast"
+	var topic: String = breakfast.topic() if breakfast_scene else life._topic
+	var aside := "" if breakfast_scene else dialogue.plan_aside(topic)
+	var first: int = breakfast.speaker() if breakfast_scene else dialogue.opens_aside(aside)
+	if not breakfast_scene:
+		life.chat_first = first
+	dialogue.prepare(event,sun.period(),topic,first,[life.mood(0),life.mood(1)],aside)
 
 
 func set_dialogue(enabled: bool) -> void:
@@ -119,7 +161,12 @@ func set_dialogue(enabled: bool) -> void:
 	if not enabled:
 		dialogue.cancel()
 		if life.episode.is_empty() and not life.meeting.is_empty():
-			life.lines = [] if life.lines.is_empty() else Life.LINES[life.meeting].duplicate()
+			if life._beat<0:
+				life.chat_first = 0
+				life.lines = []
+			elif life._beat==0:
+				life.lines = [life.lines[0],"嗯，我在听呢。"]
+		breakfast.local_only()
 	hud.notice("优先使用已配置的对话服务" if enabled else "已切换至本地台词")
 	if not memory.warning.is_empty():
 		hud.notice(memory.warning)
@@ -130,7 +177,22 @@ func night_skip() -> bool:
 
 
 func _process(delta: float) -> void:
+	if pantry.visible:
+		pantry.tick(delta)
+		return
+	if editor.visible:
+		return
 	if not life.paused:
+		if life.chores.job=="rinse" and life.chores._leg=="sink" and _tap_left>0:
+			# 等冲洗动作接手水龙头，避免手动开水的计时器中途关水。
+			_tap_left = 0
+			plan.faucet.hide()
+		if _tap_left>0:
+			_tap_left = maxf(0,_tap_left-delta)
+			if _tap_left==0 or breakfast.active():
+				plan.faucet.hide()
+				_tap_left = 0
+		plan.breeze(delta)
 		life.observe(delta,player if not _at_breakfast else null)
 		if _layout_due>=0 and _can_move_table(_layout_due):
 			_apply_layout(_layout_due)
@@ -146,6 +208,8 @@ func _process(delta: float) -> void:
 		var rate := 7.0 if night_skip() else 1.0
 		if breakfast.active():
 			rate = 1.85 if breakfast.phase==Morning.WAIT and life.sleeping[breakfast.other] else 0.52
+		elif life.chores.active():
+			rate = 0.61
 		sun.tick(delta,occupants,rate)
 		if plan.leave_light and sun.energy[1]>0.22 and sun.lamp_modes[1]>=0:
 			life.kept_lamp()
@@ -179,6 +243,23 @@ func _process(delta: float) -> void:
 				elif breakfast.phase==Morning.WAIT:
 					zoom = 0.52
 				_hold_shot = 0.0
+			elif life.chores.active():
+				var worker := life.chores.worker
+				target = life.agents[worker].position+Vector3.UP*0.92
+				if not life.moving[worker]:
+					var look: Vector3 = plan.stations[life.action[worker]][1]
+					target = target.lerp(look,0.35)
+				target -= overview.basis.x*0.51
+				zoom = 0.46 if life.moving[worker] else 0.335
+				_hold_shot = 1.55
+				_shot_target = target
+				_shot_zoom = zoom
+			elif life.sharing!="" and life._clock<10.0:
+				target = (life.agents[0].position+life.agents[1].position)*0.5+Vector3.UP*1.02
+				if memory.stories.BOOK[life.sharing].place=="window":
+					target.z -= 0.54
+				target -= overview.basis.x*0.56
+				zoom = 0.35
 			elif life._shared>=0 or night_skip():
 				target = (life.agents[0].position+life.agents[1].position)*0.5+Vector3.UP*1.03
 				zoom = 0.43
@@ -298,23 +379,33 @@ func can_sit() -> bool:
 	return player!=null and not _at_breakfast and Plan.room_at(player.position)==2 and player.position.distance_to(Plan.TEA_SEAT)<2.52
 
 
-func toggle_seat() -> void:
+func toggle_seat(body: Node3D = null) -> void:
 	if seat:
 		player.make_camera_current()
 		player.set_input_enabled(true)
 		life.set_guest_seated(false)
 		seat.queue_free()
 		seat = null
-	elif can_sit() and not life.paused:
+	elif player and (body or can_sit()) and not life.paused and not _at_breakfast:
 		player.set_input_enabled(false)
 		seat = Camera3D.new()
 		seat.cull_mask = 1 | Plan.WALK
+		var tea: bool = not body or body.get_meta("home_target")=="coffee_table" or body.global_position.distance_to(Plan.TEA_SEAT)<0.30
+		_seat_yaw = 0.0
 		seat.position = Plan.TEA_SEAT+Vector3(0,1.16,0.14)
+		if not tea:
+			seat.position = body.global_position
+			seat.position.y = 1.16
+			_seat_yaw = body.global_rotation.y+PI
+			if body.get_meta("home_target")=="round_pouf":
+				_seat_yaw = player.get_node("CameraRig").rotation.y
+			seat.rotation.y = _seat_yaw
 		seat.rotation.x = -0.12
 		seat.fov = 74
 		add_child(seat)
 		seat.make_current()
-		life.set_guest_seated(true)
+		life.set_guest_seated(tea)
+		sounds.breakfast_cue("chair")
 
 
 func _spawn(shape: CollisionShape3D) -> Vector3:
@@ -334,7 +425,7 @@ func _spawn(shape: CollisionShape3D) -> Vector3:
 
 
 func _release_capture() -> void:
-	if hud.journal.visible:
+	if hud.journal.visible or pantry.visible:
 		return
 	if player:
 		toggle_view()
@@ -342,7 +433,7 @@ func _release_capture() -> void:
 
 func notebook(tab: int) -> void:
 	if tab<0 or (hud.journal.visible and hud.journal.tab==tab):
-		hud.journal.hide()
+		hud.journal.close()
 		if _resume_on_close and life.paused:
 			toggle_pause()
 		if player:
@@ -396,6 +487,12 @@ func end_activity() -> void:
 
 
 func accept_offer() -> void:
+	if life.chores.active():
+		if player and player.position.distance_to(life.agents[life.chores.worker].position)>2.6:
+			hud.notice("走到她身边，再按 G 搭把手吧")
+			return
+		life.chores.assist()
+		return
 	if not life.offer.is_empty():
 		start_activity(life.offer)
 
@@ -435,7 +532,52 @@ func leave() -> void:
 		queue_free()
 
 
+func interact() -> void:
+	if life.paused:
+		return
+	if breakfast.joined:
+		breakfast.help()
+		return
+	if together.active():
+		together.act()
+		return
+	var target := Focus.pick(self)
+	match target.get("action",""):
+		"greet": life.greet(target.index,player.position)
+		"rise": toggle_seat()
+		"sit": toggle_seat(target.body)
+		"fridge": pantry.open()
+		"plate": breakfast.take_plate()
+		"join": breakfast_button()
+		"help": accept_offer()
+		"diary": notebook(target.index)
+		"light": toggle_light(target.index)
+		"record":
+			life.guest_record = not life.guest_record
+			hud.notice("唱针落了下去" if life.guest_record else "收起了你的唱片")
+		"tap":
+			plan.faucet.visible = not plan.faucet.visible
+			_tap_left = 6.0 if plan.faucet.visible else 0.0
+			if _tap_left>0:
+				sounds.breakfast_cue("wash")
+		"water","fold","tea","read": start_activity(target.action)
+
+
 func _input(event: InputEvent) -> void:
+	if hud.quiet and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+		hud.quiet_view(false)
+		get_viewport().set_input_as_handled()
+		return
+	if pantry.visible:
+		if event is InputEventKey:
+			pantry.handle(event)
+			get_viewport().set_input_as_handled()
+		return
+	if editor.visible:
+		if event is InputEventKey:
+			editor.handle(event)
+			get_viewport().set_input_as_handled()
+		return
 	if hud.journal.visible:
 		if event is InputEventKey and event.pressed and not event.echo:
 			var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
@@ -444,19 +586,37 @@ func _input(event: InputEvent) -> void:
 				KEY_Q: notebook(0)
 				KEY_J: notebook(1)
 				KEY_K: notebook(2)
+				KEY_N: notebook(3)
+				KEY_U: notebook(4)
+				KEY_I: pantry.open()
 				KEY_1,KEY_2,KEY_3,KEY_4:
 					if hud.journal.tab==0:
 						start_activity(Memory.TASKS[code-KEY_1])
 			get_viewport().set_input_as_handled()
 		return
+	if player and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and player.is_mouse_captured():
+		interact()
+		get_viewport().set_input_as_handled()
+		return
 	if seat and event is InputEventMouseMotion:
-		seat.rotation.y = clampf(seat.rotation.y-event.relative.x*player.mouse_sensitivity,-1.55,1.55)
+		seat.rotation.y = clampf(seat.rotation.y-event.relative.x*player.mouse_sensitivity,_seat_yaw-1.55,_seat_yaw+1.55)
 		seat.rotation.x = clampf(seat.rotation.x-event.relative.y*player.mouse_sensitivity,-1.0,0.8)
 		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or event.echo or not event.pressed:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
+	if key==KEY_F9 or (hud.quiet and key==KEY_ESCAPE):
+		hud.quiet_view(not hud.quiet)
+		get_viewport().set_input_as_handled()
+		return
+	if hud.quiet and key in [KEY_Q,KEY_J,KEY_K,KEY_N,KEY_U,KEY_I,KEY_Z,KEY_B,KEY_Y,KEY_R,KEY_G,KEY_F8,KEY_V,KEY_P]:
+		hud.quiet_view(false)
+	if hud.drawer_open():
+		hud.drawer(false)
+		if key==KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			return
 	if together.task=="tea" and together.phase==Together.Phase.READY and together.nearby and key in [KEY_1,KEY_2,KEY_3]:
 		together.act(key-KEY_1)
 		get_viewport().set_input_as_handled()
@@ -465,11 +625,16 @@ func _input(event: InputEvent) -> void:
 		KEY_B: breakfast_button()
 		KEY_Y: breakfast.take_plate()
 		KEY_M: change_layout()
+		KEY_Z: editor.begin()
+		KEY_I: pantry.open()
 		KEY_V: vision_view = not vision_view
+		KEY_F8: hud.toggle_dialogue_info()
 		KEY_G: accept_offer()
 		KEY_Q: notebook(0)
 		KEY_J: notebook(1)
 		KEY_K: notebook(2)
+		KEY_N: notebook(3)
+		KEY_U: notebook(4)
 		KEY_C: toggle_watch()
 		KEY_X:
 			if breakfast.joined:
@@ -502,23 +667,23 @@ func _input(event: InputEvent) -> void:
 		KEY_H: jump_period()
 		KEY_P: toggle_pause()
 		KEY_F: toggle_seat()
-		KEY_E:
-			if breakfast.joined:
-				breakfast.help()
-			elif together.active():
-				together.act()
-			else:
-				var i := nearby()
-				if i>=0:
-					life.greet(i,Plan.TEA_SEAT if seat else player.position)
+		KEY_E: interact()
 		_: return
 	get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player or hud.journal.visible:
+	if player or hud.journal.visible or editor.visible or pantry.visible:
 		return
 	if event is InputEventMouseButton:
+		if event.pressed and hud.drawer_open():
+			hud.drawer(false)
+			get_viewport().set_input_as_handled()
+			return
+		if event.pressed and event.button_index==MOUSE_BUTTON_LEFT and plan.fridge.picked(overview,event.position):
+			pantry.open()
+			get_viewport().set_input_as_handled()
+			return
 		if event.button_index==MOUSE_BUTTON_LEFT or event.button_index==MOUSE_BUTTON_MIDDLE:
 			_pan = event.pressed
 			if event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -633,7 +798,9 @@ func _close_meal_camera() -> void:
 
 
 func _can_move_table(index: int) -> bool:
-	if not life.ready_to_live or breakfast.active() or life.meeting=="meal" or together.active():
+	if seat:
+		return false
+	if not life.ready_to_live or breakfast.active() or life.meeting=="meal" or together.active() or life.chores.job=="sweep":
 		return false
 	var center: Vector3 = Plan.TABLE+Plan.OFFSETS[index]
 	var people := life.agents.duplicate()
@@ -660,7 +827,16 @@ func change_layout() -> void:
 
 func _apply_layout(index: int) -> void:
 	_layout_due = -1
+	var previous := plan.layout
+	var offset := plan.dining.position
 	plan.set_layout(index)
+	layout.update_nook()
+	if not memory.furniture.is_empty() and (layout.validate(layout.snapshot(),life.agents)!="" or not layout.reachable(Life.new_mesh(),life.agents)):
+		plan.set_layout(previous,offset)
+		layout.update_nook()
+		hud.notice("桌边过道太窄了，按 Z 调整家具")
+		return
+	memory.furniture.erase("table")
 	life.rebuild_routes()
 	memory.layout = index
 	if memory.save():

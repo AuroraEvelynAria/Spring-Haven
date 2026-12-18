@@ -1,6 +1,8 @@
 extends "res://scenes/Settings/sections/SettingsSectionBase.gd"
 ## 设置面板 · 体验分节：主题、自定义颜色、显示与声音、字号字体、可读性、2D 舞台。
 
+const Ink := preload("res://scenes/SharedHome/HomeInk.gd")
+const Paper := preload("res://scripts/ui/MorningPaper.gd")
 const KIT := preload("res://scenes/Settings/sections/SettingsUIKit.gd")
 
 const Sounds := preload("res://scenes/SharedHome/HomeSounds.gd")
@@ -48,6 +50,8 @@ func _set_content_children_visible(parent: VBoxContainer, start_index: int, visi
 
 func _build_general_settings_pages(parent: VBoxContainer, data: Dictionary, subcategory: String) -> void:
 	var start := parent.get_child_count()
+	if Book.enabled():
+		_build_book_palette(parent,data)
 	_build_theme_section(parent, data)
 	_build_custom_color_section(parent, data)
 	_set_content_children_visible(parent, start, subcategory == "appearance")
@@ -116,12 +120,11 @@ func _build_2d_presentation_section(parent: VBoxContainer, data: Dictionary) -> 
 
 func _build_display_section(parent: VBoxContainer, data: Dictionary) -> void:
 	parent.add_child(KIT.section_label("显示", data))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	var row := _toolbar(10)
 	parent.add_child(row)
 
 	_resolution_select = OptionButton.new()
-	_resolution_select.custom_minimum_size = Vector2(220, 36)
+	_resolution_select.custom_minimum_size = Vector2(186 if Book.enabled() else 220, 36)
 	_resolution_select.tooltip_text = "窗口分辨率"
 	var current_resolution := Settings.get_resolution()
 	var selected_index := 0
@@ -152,60 +155,160 @@ func _build_display_section(parent: VBoxContainer, data: Dictionary) -> void:
 	vsync_toggle.button_pressed = bool(Settings.settings.display.vsync)
 	vsync_toggle.toggled.connect(_on_vsync_toggled)
 	row.add_child(vsync_toggle)
+	var motion := CheckBox.new()
+	motion.name = "ReduceMotion"
+	motion.text = "减少动效"
+	motion.tooltip_text = "静止封面，减少初见引导、菜单与旅程档案的动画。"
+	motion.button_pressed = Paper.still()
+	motion.toggled.connect(func(enabled: bool):
+		Settings.settings.ui.reduce_motion = enabled
+		if not Settings.save():
+			Settings.settings.ui.reduce_motion = not enabled
+			motion.set_pressed_no_signal(not enabled)
+			push_warning(Settings.last_save_error)
+	)
+	row.add_child(motion)
 
 const THEME_NAMES := {"graphite":"石墨","aurora":"极光","slate":"青灰","carbon":"炭黑","nocturne":"夜曲",
 	"amber":"琥珀","wisteria":"紫藤","sakura":"樱花","mint":"薄荷","ocean":"深海",
 	"dusk":"暮色","stardust":"星尘","haru":"春日","haru_night":"春夜"}
 
 
+# 用主题本身的背景、主色、强调色和文字色画一枚日出或月夜。
+class Landscape extends Control:
+	var palette: Dictionary
+	var selected: bool
+	var rim: Color
+
+	func _init(colors: Dictionary, chosen: bool, tint: Color) -> void:
+		palette = colors
+		selected = chosen
+		rim = tint
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		var bg := Color(palette.bg)
+		var sun := Color(palette.primary)
+		var hills := Color(palette.accent)
+		var near := Color(palette.text)
+		var compact := size.y<100
+		var center := Vector2(roundf(size.x/2),28 if compact else 38)
+		draw_set_transform(center,0,Vector2.ONE*(0.74 if compact else 1.0))
+		draw_circle(Vector2.ZERO,29,bg,true,-1,true)
+		draw_circle(Vector2(7,-9),10,sun,true,-1,true)
+		if palette.is_dark:
+			draw_circle(Vector2(11,-13),8.5,bg,true,-1,true)
+			for dot in [Vector2(-13,-12),Vector2(-7,-19),Vector2(19,-4)]:
+				draw_line(dot-Vector2(0,2.3),dot+Vector2(0,2.3),near,1.2,true)
+				draw_line(dot-Vector2(1.9,0),dot+Vector2(1.9,0),near,1.2,true)
+		else:
+			draw_polyline(PackedVector2Array([Vector2(-17,-12),Vector2(-13,-10),Vector2(-9,-13)]),near,1.5,true)
+			draw_line(Vector2(3,-5),Vector2(19,-5),bg,2,true)
+		# 两道山脊沿圆弧收边。
+		var ridge := PackedVector2Array([Vector2(-29,0),Vector2(-20,2),Vector2(-7,-5),Vector2(4,2),Vector2(17,-2),Vector2(29,0)])
+		var shore := PackedVector2Array([Vector2(-29,0),Vector2(-10,8),Vector2(6,10),Vector2(29,0)])
+		for j in range(1,32):
+			var edge := Vector2.from_angle(j*PI/32.0)*29
+			ridge.append(edge)
+			shore.append(edge)
+		draw_colored_polygon(ridge,hills.lerp(bg,0.25))
+		draw_colored_polygon(shore,near.lerp(hills,0.34))
+		for i in 3:
+			var point := Vector2(-5+i*3,13+4*i)
+			draw_line(point,point+Vector2(10-i*2,0),bg,1.5,true)
+		draw_arc(Vector2.ZERO,29,0,TAU,80,Color(rim,0.23),1,true)
+		if selected:
+			draw_arc(Vector2.ZERO,33,0,TAU,80,rim,2,true)
+			draw_circle(Vector2(23,21),10,rim,true,-1,true)
+			var check := Color.WHITE if KIT.relative_luminance(rim)<0.35 else Color("221d18")
+			draw_polyline(PackedVector2Array([Vector2(18,21),Vector2(22,25),Vector2(28,17)]),check,2.1,true)
+
+
+func _build_book_palette(parent: VBoxContainer, data: Dictionary) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",8)
+	parent.add_child(row)
+	var title := KIT.section_label("绘本配色",data)
+	row.add_child(title)
+	var group := ButtonGroup.new()
+	var names := ["晨光","春日薄雾","旧日手记"]
+	for index in Book.PALETTES.size():
+		var button := Button.new()
+		button.name = "BookPalette_"+Book.PALETTES[index]
+		button.text = names[index]
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = index==Book.palette_index()
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size",clampi(int(Settings.settings.ui.font_size),16,21))
+		Paper.text_color(button,Color(data.text))
+		for state in ["normal","hover","pressed","hover_pressed"]:
+			var selected: bool = state.ends_with("pressed")
+			var style := Ink.paper(Color(data.text,0.06 if state.begins_with("hover") else 0.0),0,3,6)
+			style.border_width_bottom = 2
+			style.border_color = KIT.marker_color(data) if selected else Color.TRANSPARENT
+			button.add_theme_stylebox_override(state,style)
+		button.pressed.connect(func():
+			if Book.set_palette(index):
+				title.text = "绘本配色"
+			else:
+				group.get_buttons()[Book.palette_index()].button_pressed = true
+				title.text = "保存失败"
+		)
+		row.add_child(button)
+
+
 func _build_theme_section(parent: VBoxContainer, data: Dictionary) -> void:
-	parent.add_child(KIT.section_label("预设主题", data))
+	parent.add_child(KIT.section_label("预设主题",data))
 	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation",10)
-	grid.add_theme_constant_override("v_separation",10)
+	grid.name = "Seasons"
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation",3 if Book.enabled() else 8)
+	grid.add_theme_constant_override("v_separation",6)
 	parent.add_child(grid)
 	for key in ThemeMgr.get_theme_keys():
-		var item := ThemeMgr.get_theme_data(str(key))
-		var chosen: bool = key==ThemeMgr.current_theme_name
-		var button := Button.new()
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size = Vector2(118,64)
-		button.tooltip_text = str(key).capitalize()
-		button.text = str(THEME_NAMES.get(key,key))
-		button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		button.add_theme_font_size_override("font_size",16)
-		for state in ["normal","hover","pressed"]:
-			var style := KIT.style(Color(item.bg),Color(data.text,0.18),5,5)
-			style.content_margin_right = 18
-			if chosen or state!="normal":
-				style.border_color = Color(item.primary)
-				style.set_border_width_all(3 if chosen else 2)
-			button.add_theme_stylebox_override(state,style)
-		for state in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:
-			button.add_theme_color_override(state,Color(item.text))
-		for i in 3:
-			var dot := Panel.new()
-			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			dot.position = Vector2(14+i*14,22)
-			dot.size = Vector2(19,19)
-			dot.add_theme_stylebox_override("panel",KIT.style(Color(item[["text","accent","primary"][i]]),Color(item.bg),10,0))
-			button.add_child(dot)
-		if chosen:
-			var mark := Label.new()
-			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			mark.text = "✓"
-			mark.add_theme_font_size_override("font_size",14)
-			mark.add_theme_color_override("font_color",Color(item.text))
-			mark.position = Vector2(8,1)
-			button.add_child(mark)
 		var theme_key := str(key)
+		var item := ThemeMgr.get_theme_data(theme_key)
+		var chosen := theme_key==ThemeMgr.current_theme_name
+		var button := Button.new()
+		button.name = "Palette_"+theme_key
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(50,84) if Book.enabled() else Vector2(84,104)
+		button.text = str(THEME_NAMES.get(key,key))
+		button.tooltip_text = button.text+("  ·  当前主题" if chosen else "")
+		button.add_theme_font_size_override("font_size",clampi(int(Settings.settings.ui.font_size)+1,16,21))
+		for state in ["normal","hover","pressed"]:
+			var style := Ink.paper(Color(data.text,0.0 if state=="normal" else 0.06),18,0,0)
+			style.content_margin_top = 54 if Book.enabled() else 69
+			button.add_theme_stylebox_override(state,style)
+		Paper.text_color(button,KIT.marker_color(data) if chosen else Color(data.text))
+		button.add_child(Landscape.new(item,chosen,KIT.marker_color(data)))
 		button.pressed.connect(func():
 			Settings.settings.ui.theme = theme_key
 			Settings.save()
 			ThemeMgr.apply_theme(theme_key)
 		)
 		grid.add_child(button)
+
+
+func _volume_track(slider: HSlider, data: Dictionary) -> void:
+	var rail := Ink.paper(Color(data.text,0.16),4,0,3)
+	var filled := Ink.paper(KIT.marker_color(data),4,0,3)
+	slider.add_theme_stylebox_override("slider",rail)
+	slider.add_theme_stylebox_override("grabber_area",filled)
+	slider.add_theme_stylebox_override("grabber_area_highlight",filled)
+	var knob := GradientTexture2D.new()
+	knob.width = 22
+	knob.height = 22
+	knob.fill = GradientTexture2D.FILL_RADIAL
+	knob.fill_from = Vector2(0.5,0.5)
+	knob.fill_to = Vector2(1.0,0.5)
+	knob.gradient = Gradient.new()
+	knob.gradient.offsets = PackedFloat32Array([0,0.58,0.68,0.86,0.98])
+	knob.gradient.colors = PackedColorArray([Paper.PAPER,Paper.PAPER,KIT.marker_color(data),KIT.marker_color(data),Color.TRANSPARENT])
+	slider.add_theme_icon_override("grabber",knob)
+	slider.add_theme_icon_override("grabber_highlight",knob)
 
 
 func _build_audio_section(parent: VBoxContainer, data: Dictionary) -> void:
@@ -224,8 +327,9 @@ func _build_audio_section(parent: VBoxContainer, data: Dictionary) -> void:
 	slider.max_value = 1.0
 	slider.step = 0.01
 	slider.value = Audio.get_music_volume()
-	slider.custom_minimum_size = Vector2(230, 32)
+	slider.custom_minimum_size = Vector2(130 if Book.enabled() else 230, 32)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_volume_track(slider,data)
 	row.add_child(slider)
 
 	var value_label := Label.new()
@@ -251,7 +355,7 @@ func _build_audio_section(parent: VBoxContainer, data: Dictionary) -> void:
 
 
 func _build_kitchen_sounds(parent: VBoxContainer, data: Dictionary) -> void:
-	parent.add_child(KIT.section_label("双人小家  /  早餐音效",data))
+	parent.add_child(KIT.section_label("早餐音效",data))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",12)
 	parent.add_child(row)
@@ -270,10 +374,11 @@ func _build_kitchen_sounds(parent: VBoxContainer, data: Dictionary) -> void:
 	row.add_child(player)
 	var select := OptionButton.new()
 	select.name = "BreakfastClip"
-	select.custom_minimum_size.x = 158
+	select.custom_minimum_size.x = 110 if Book.enabled() else 158
 	for label in ["煎蛋","端杯","摆盘","拉椅子","咬吐司","收餐具","洗碗","擦干"]:
 		select.add_item(label)
 	row.add_child(select)
+	_volume_track(volume,data)
 	row.add_child(volume)
 	row.add_child(percent)
 	player.volume_db = Sounds.meal_db(Settings.settings.audio.master,volume.value)
@@ -331,7 +436,11 @@ func _build_custom_color_section(parent: VBoxContainer, data: Dictionary) -> voi
 	row.add_child(spacer)
 	var apply_button := Button.new()
 	apply_button.text = "应用配色"
-	apply_button.custom_minimum_size = Vector2(76, 34)
+	apply_button.custom_minimum_size = Vector2(110,40)
+	apply_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	for state in ["normal","hover","pressed"]:
+		apply_button.add_theme_stylebox_override(state,Ink.paper(Ink.FOCUS if state=="normal" else Color("537761"),20,12,4))
+	Paper.text_color(apply_button,Paper.PAPER)
 	apply_button.pressed.connect(_apply_custom_colors)
 	row.add_child(apply_button)
 
@@ -396,7 +505,7 @@ func _color_picker(label_text: String, color: Color, parent: HBoxContainer) -> C
 	group.add_child(label)
 	var picker := ColorPickerButton.new()
 	picker.color = color
-	picker.custom_minimum_size = Vector2(138, 38)
+	picker.custom_minimum_size = Vector2(75 if Book.enabled() else 110, 38)
 	picker.edit_alpha = false
 	picker.tooltip_text = "%s  #%s" % [label_text, color.to_html(false).to_upper()]
 	var data := ThemeMgr.get_current_theme_data()

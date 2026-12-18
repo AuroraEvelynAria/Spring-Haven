@@ -71,7 +71,7 @@ func _run() -> void:
 	_check(stories.seen.size()>=16 and stories.closeness()>=8,"双向关心与不重复的日常")
 	_check(memory.entries.is_empty() and memory.bond==[0,0],"旁观不冒记为玩家经历")
 	_check(life.rooms_visited==[15,15] and life.failures==0,"四个房间之间行走")
-	_check(home.dialogue._child.is_empty(),"未启动外部对话")
+	_check(home.dialogue.requests==0,"未启动外部对话")
 	print("AUTONOMY days=",memory.day," meetings=",life.meetings_finished," stories=",stories.seen.size()," routes_failed=",life.failures)
 	home.notebook(2)
 	var hour := memory.hour

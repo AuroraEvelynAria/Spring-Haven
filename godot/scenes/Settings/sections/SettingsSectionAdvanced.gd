@@ -89,16 +89,19 @@ func _add_page_block(parent: VBoxContainer, visible_now: bool, builder: Callable
 func capture_draft() -> Dictionary:
 	match _active_page:
 		"life":
-			return {"ambient": _collect_ambient_values()}
+			return {"ambient": _collect_ambient_values()} if _ambient_dirty else {}
 		"advanced":
-			return {
-				"runtime": _collect_runtime_values(),
-				"stats": _collect_current_stats(),
-				"stat_role": _stat_role,
-				"interaction_values": _collect_developer_values(),
-				"interaction_role": _developer_role,
-				"interaction_action": _developer_action,
-			}
+			var draft := {}
+			if _runtime_dirty:
+				draft["runtime"] = _collect_runtime_values()
+			if _stat_dirty:
+				draft["stats"] = _edited_stats()
+				draft["stat_role"] = _stat_role
+			if _developer_dirty:
+				draft["interaction_values"] = _collect_developer_values()
+				draft["interaction_role"] = _developer_role
+				draft["interaction_action"] = _developer_action
+			return draft
 	return {}
 
 
@@ -111,19 +114,19 @@ func restore_draft(draft: Dictionary) -> void:
 			if ambient is Dictionary:
 				_restore_ambient_draft(ambient as Dictionary)
 		"advanced":
-			var runtime = draft.get("runtime", {})
+			var runtime = draft.get("runtime")
 			if runtime is Dictionary:
 				_apply_runtime_values_to_controls(runtime as Dictionary)
 				_update_runtime_dirty_state()
-			var stats = draft.get("stats", {})
-			if stats is Dictionary:
+			var stats = draft.get("stats")
+			if stats is Dictionary and draft.get("stat_role") == _stat_role:
 				for stat_variant in stats:
 					var stat := str(stat_variant)
 					if _stat_controls.has(stat):
 						(_stat_controls[stat] as SpinBox).set_value_no_signal(float((stats as Dictionary)[stat_variant]))
 				_update_stat_dirty_state()
-			var values = draft.get("interaction_values", {})
-			if values is Dictionary:
+			var values = draft.get("interaction_values")
+			if values is Dictionary and draft.get("interaction_role") == _developer_role and draft.get("interaction_action") == _developer_action:
 				_restore_developer_draft(values as Dictionary)
 
 
@@ -541,8 +544,7 @@ func _build_current_stats_editor(parent: VBoxContainer, data: Dictionary) -> voi
 			_stat_role_select.select(index)
 	_stat_role_select.item_selected.connect(_on_stat_role_selected)
 	heading.add_child(_stat_role_select)
-	var commands := HBoxContainer.new()
-	commands.add_theme_constant_override("separation", 8)
+	var commands := _toolbar()
 	parent.add_child(commands)
 	var save_button := Button.new()
 	save_button.text = "保存属性"
@@ -561,7 +563,7 @@ func _build_current_stats_editor(parent: VBoxContainer, data: Dictionary) -> voi
 	_stat_controls.clear()
 	_stat_loaded_values = Global.get_role_stats(_stat_role).duplicate(true)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if Book.enabled() else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 5)
 	parent.add_child(grid)
@@ -724,8 +726,18 @@ func _collect_current_stats() -> Dictionary:
 		values[stat] = (_stat_controls[stat] as SpinBox).value
 	return values
 
+func _edited_stats() -> Dictionary:
+	# 后台生活仍在变化。翻页时只带走手动改过的字段，忽略显示精度造成的舍入。
+	var edited := {}
+	for stat in _stat_controls:
+		var spin := _stat_controls[stat] as SpinBox
+		var initial := snappedf(float(_stat_loaded_values.get(stat, 0.0)), spin.step)
+		if not is_equal_approx(spin.value, clampf(initial, spin.min_value, spin.max_value)):
+			edited[stat] = spin.value
+	return edited
+
 func _update_stat_dirty_state() -> void:
-	_stat_dirty = JSON.stringify(_collect_current_stats()) != JSON.stringify(_stat_loaded_values)
+	_stat_dirty = not _edited_stats().is_empty()
 	_set_stat_status(
 		"属性有未保存修改" if _stat_dirty else "属性尚未修改",
 		Color("#D9A441") if _stat_dirty else Color(ThemeMgr.get_current_theme_data().secondary, 0.96)
@@ -785,8 +797,7 @@ func _build_developer_interaction_section(parent: VBoxContainer, data: Dictionar
 	notice_label.add_theme_color_override("font_color", Color(data.secondary, 0.96))
 	notice.add_child(notice_label)
 
-	var selectors := HBoxContainer.new()
-	selectors.add_theme_constant_override("separation", 8)
+	var selectors := _toolbar()
 	parent.add_child(selectors)
 	_developer_role_select = OptionButton.new()
 	_developer_role_select.custom_minimum_size = Vector2(150, 36)
@@ -942,6 +953,8 @@ func _add_ambient_toggle(
 ) -> void:
 	var toggle := CheckBox.new()
 	toggle.text = label_text
+	if Book.enabled():
+		toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toggle.button_pressed = value
 	toggle.add_theme_color_override("font_color", Color(data.text))
 	toggle.toggled.connect(func(_pressed: bool):
@@ -965,7 +978,9 @@ func _add_ambient_number(
 	parent.add_child(row)
 	var label := Label.new()
 	label.text = label_text
-	label.custom_minimum_size = Vector2(260, 0)
+	label.custom_minimum_size = Vector2(196 if Book.enabled() else 260, 0)
+	if Book.enabled():
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_color_override("font_color", Color(data.text))
 	row.add_child(label)
@@ -1051,7 +1066,7 @@ func _rebuild_developer_delta_rows(data: Dictionary) -> void:
 		_developer_delta_rows.add_child(row)
 		var label := Label.new()
 		label.text = str(STAT_LABELS.get(stat, stat))
-		label.custom_minimum_size = Vector2(112, 0)
+		label.custom_minimum_size = Vector2(72 if Book.enabled() else 112, 0)
 		label.add_theme_color_override("font_color", Color(data.text))
 		row.add_child(label)
 		var default_label := Label.new()

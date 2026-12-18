@@ -5,6 +5,7 @@ const Scene := preload("res://scenes/SharedHome/SharedHome.tscn")
 const Home := preload("res://scenes/SharedHome/SharedHome.gd")
 const Meal := preload("res://scenes/SharedHome/HomeBreakfast.gd")
 const P := Meal.Phase
+const Memory := preload("res://scenes/SharedHome/HomeMemory.gd")
 const Plan := preload("res://scenes/SharedHome/HomePlan.gd")
 var path := "user://diagnostics/home_breakfast_%d_%d.json" % [OS.get_process_id(),Time.get_ticks_usec()]
 var home: Home
@@ -51,8 +52,9 @@ func _close() -> void:
 		await process_frame
 
 
-func _until(target: int, frames := 2600) -> bool:
-	for i in frames:
+func _until(target: int, seconds := 87.0) -> bool:
+	var timeout := create_timer(seconds)
+	while timeout.time_left>0:
 		if home.breakfast.phase==target:
 			return true
 		await process_frame
@@ -71,7 +73,35 @@ func _routes() -> bool:
 	return true
 
 
+func _favor_memory() -> void:
+	var m := Memory.new()
+	m.open(path)
+	m.notice_taste("corner","你吃吧，我不喜欢。")
+	_check(m.next_favor()=="","当天不抢着兑现")
+	m.day = 2
+	_check(m.next_favor()=="toast","对方没说喜欢时，留给最先说喜欢的人")
+	_check(m.save(),"待送的小碟能存档")
+	var after := Memory.new()
+	after.open(path)
+	_check(after.next_favor()=="toast" and after.leave_favor("toast"),"重新开游戏后还记得口味")
+	_check(not after.leave_favor("toast") and after.save(),"同一天不重复送")
+	m = Memory.new()
+	m.open(path)
+	_check(m.next_favor()=="" and m.favors[0][2]==2,"重载已送出的记录")
+	m.notice_taste("broken","好")
+	m.day = 3
+	_check(m.next_favor()=="split","记得碎点心也要分")
+	m.day = 8
+	_check(m.next_favor()=="","过期不再重演")
+	m._restore_favors([["unknown",1,2],["crisp",4,3],["split",9,0],null])
+	_check(m.favors.is_empty(),"坏数据不生成新的礼物")
+	for suffix in ["",".bak"]:
+		if FileAccess.file_exists(path+suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
+
+
 func _run() -> void:
+	_favor_memory()
 	_check_audio()
 	_check_older_versions()
 	for layout in 3:
@@ -90,8 +120,9 @@ func _run() -> void:
 			_check(NavigationServer3D.map_get_closest_point(home.life._nav_map,free).distance_to(free)<0.12,"移走餐桌后旧位置可通行")
 		# 中央布局从前夜自然睡到早晨，另外两种从早餐快捷键进入。
 		if layout!=0:
+			home.memory.notice_taste("corner" if layout==1 else "sugar","我也喜欢这口！")
 			_press(KEY_B)
-		if not await _until(P.COOK,5400):
+		if not await _until(P.COOK,180.0):
 			await _close()
 			continue
 		var meal := home.breakfast
@@ -100,9 +131,18 @@ func _run() -> void:
 		var ate := false
 		var washed := false
 		var on_table := true
-		for i in 3300:
+		var sent := false
+		var before := false
+		var timeout := create_timer(110.0)
+		while timeout.time_left>0:
 			await process_frame
 			seen[meal.phase] = true
+			if meal.phase==P.SIT and meal._saucer.visible and not meal._left_on_table:
+				before = home.memory.favors[0][2]==0
+			if meal.phase==P.EAT and meal._left_on_table:
+				var target := home.plan.place_settings[meal._receiver].global_position
+				var offset := meal._saucer.global_position-home.plan.table_at()
+				sent = meal._saucer.visible and absf(offset.z)<0.37 and offset.x*(target.x-home.plan.table_at().x)>0 and home.memory.favors[0][2]==home.memory.day
 			if meal.phase==P.EAT:
 				var aligned := true
 				for n in 2:
@@ -115,6 +155,8 @@ func _run() -> void:
 				washed = washed or (home.plan.faucet.visible and home.plan.napkin.visible and home.life.action==["sink","wipe"])
 			if not meal.active():
 				break
+		if layout!=0:
+			_check(before and sent and not meal._saucer.visible,"小碟跟着餐桌走，送到对方手边再记录，吃完收回")
 		_check(seen.size()==P.size(),"所有早餐工序")
 		_check(ate and witnessed,"在椅子落座、看见早餐、吃掉吐司")
 		_check(washed,"一人擦桌一人洗碗")
@@ -195,7 +237,7 @@ func _participate() -> void:
 		await process_frame
 	_check(home.plan.layout==2 and _routes(),"收拾后自动搬桌并重建路线")
 	_check(home.memory.counts[5]==1 and home.memory.bond==[1,1] and home.memory.entries.size()==1,"合作只记一次")
-	_check(home.dialogue._child.is_empty(),"未调用外部服务")
+	_check(home.dialogue.requests==0,"未调用外部服务")
 	await _close()
 	await _open(path)
 	_check(not home.breakfast.active() and home.memory.counts[5]==1 and home.plan.layout==2,"完餐读档不重播")

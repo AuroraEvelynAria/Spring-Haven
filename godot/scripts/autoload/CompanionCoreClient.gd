@@ -314,6 +314,24 @@ func reset_session(save_id: String = "") -> Dictionary:
 		HEALTH_TIMEOUT_SECONDS
 	)
 
+func home_dialogue(scene: Dictionary) -> Dictionary:
+	if not is_active():
+		return {"reason":"offline"}
+	var response := await _request_json(HTTPClient.METHOD_POST, _url("/home/dialogue"),scene,22.0)
+	var data = response.get("data")
+	if response.get("ok",false) and data is Dictionary:
+		return data
+	return {"reason":"service"}
+
+
+func store_home_events(journey: String, events: Array) -> bool:
+	if not is_active() or journey!=_save_id or not _is_valid_save_id(journey):
+		return false
+	var response := await _request_json(HTTPClient.METHOD_POST,_url("/home/memories"),
+		{"save_id":journey,"events":events},HEALTH_TIMEOUT_SECONDS)
+	return response.get("ok",false) and response.get("data") is Dictionary and response.data.has("written")
+
+
 func get_provider_status() -> Dictionary:
 	if not has_credentials():
 		return {

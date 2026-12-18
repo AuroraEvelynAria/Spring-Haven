@@ -231,8 +231,7 @@ func _build_rag_editor(parent: VBoxContainer, data: Dictionary, subcategory: Str
 	_rag_library_status.add_theme_color_override("font_color", Color(data.secondary, 0.96))
 	parent.add_child(_rag_library_status)
 	var loaded := _rag_loaded_or_default()
-	var toggles := HBoxContainer.new()
-	toggles.add_theme_constant_override("separation", 12)
+	var toggles := _toolbar(12)
 	parent.add_child(toggles)
 	var enabled := CheckBox.new()
 	enabled.text = "启用 RAG"
@@ -248,7 +247,7 @@ func _build_rag_editor(parent: VBoxContainer, data: Dictionary, subcategory: Str
 	toggles.add_child(rerank)
 
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if Book.enabled() else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	parent.add_child(grid)
@@ -289,8 +288,7 @@ func _build_rag_editor(parent: VBoxContainer, data: Dictionary, subcategory: Str
 
 	parent = documents_page
 	parent.add_child(HSeparator.new())
-	var library_heading := HBoxContainer.new()
-	library_heading.add_theme_constant_override("separation", 8)
+	var library_heading := _toolbar()
 	parent.add_child(library_heading)
 	var library_title := Label.new()
 	library_title.text = "文档管理"
@@ -337,8 +335,7 @@ func _build_rag_editor(parent: VBoxContainer, data: Dictionary, subcategory: Str
 	web_button.pressed.connect(_import_rag_web_url)
 	web_row.add_child(web_button)
 
-	var filter_row := HBoxContainer.new()
-	filter_row.add_theme_constant_override("separation", 8)
+	var filter_row := _toolbar()
 	parent.add_child(filter_row)
 	_rag_document_filter = LineEdit.new()
 	_rag_document_filter.placeholder_text = "按标题、来源或作用域筛选文档…"
@@ -364,8 +361,7 @@ func _build_rag_editor(parent: VBoxContainer, data: Dictionary, subcategory: Str
 	new_button.pressed.connect(_new_rag_document)
 	filter_row.add_child(new_button)
 
-	var batch_row := HBoxContainer.new()
-	batch_row.add_theme_constant_override("separation", 8)
+	var batch_row := _toolbar()
 	parent.add_child(batch_row)
 	var select_all_button := Button.new()
 	select_all_button.text = "全选筛选结果"
@@ -470,8 +466,7 @@ func _build_rag_editor(parent: VBoxContainer, data: Dictionary, subcategory: Str
 	search_title.add_theme_font_size_override("font_size", 13)
 	search_title.add_theme_color_override("font_color", Color(data.primary))
 	parent.add_child(search_title)
-	var search_row := HBoxContainer.new()
-	search_row.add_theme_constant_override("separation", 8)
+	var search_row := _toolbar()
 	parent.add_child(search_row)
 	_rag_search_query = LineEdit.new()
 	_rag_search_query.placeholder_text = "输入角色可能提出的问题，验证实际会召回哪些片段…"

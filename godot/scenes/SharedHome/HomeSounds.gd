@@ -187,6 +187,9 @@ func _synth(kind: String) -> AudioStreamWAV:
 			value = (sin(note)+0.32*sin(2.003*note))*0.15*exp(-6.4*dt)*minf(1.0,dt*95)
 			value += 0.074*(sin(bass)+0.28*sin(1.5*bass))*sin(PI*fmod(t,2.0)/2)
 			value += low*0.02
+		elif kind=="chime":
+			var ring := TAU*1318.51*t
+			value = (sin(ring)+0.37*sin(2.71*ring)+0.18*sin(4.22*ring))*0.17*exp(-3.2*t)*minf(1,t*290)
 		elif kind=="saved":
 			for j in 2:
 				var dt := maxf(0,t-j*0.14)
