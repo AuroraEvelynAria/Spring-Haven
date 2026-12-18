@@ -51,17 +51,17 @@ func _run() -> void:
 	print("MENU_TWITCH settle done")
 	# 坑备忘:类型化变量接 get() 不能写 "or null"——GDScript 的 or 在类型化
 	# 赋值下按 bool 求值;必须显式判型。
-	var column_variant = _menu.get("_right_column")
+	var column_variant = _menu.get("_index")
 	var column: Control = column_variant if column_variant is Control else null
 	if column == null:
-		printerr("MENU_TWITCH_PROBE 找不到右列")
+		printerr("MENU_TWITCH_PROBE 找不到菜单目录")
 		get_tree().quit(2)
 		return
-	for child in column.get_children():
+	for child in column.find_children("*","Button",true,false):
 		if child is Button:
 			_buttons.append(child)
 	if _buttons.is_empty():
-		printerr("MENU_TWITCH_PROBE 右列无按钮")
+		printerr("MENU_TWITCH_PROBE 菜单目录无按钮")
 		get_tree().quit(2)
 		return
 	print("MENU_TWITCH probe start buttons=", _buttons.size())

@@ -3,6 +3,8 @@ extends "res://scenes/Settings/sections/SettingsSectionBase.gd"
 
 const KIT := preload("res://scenes/Settings/sections/SettingsUIKit.gd")
 
+const Sounds := preload("res://scenes/SharedHome/HomeSounds.gd")
+var _preview: AudioStreamPlayer
 var _bg_picker: ColorPickerButton
 var _primary_picker: ColorPickerButton
 var _accent_picker: ColorPickerButton
@@ -22,7 +24,14 @@ func build_life_presentation_page(parent: VBoxContainer, data: Dictionary, subca
 	_set_content_children_visible(parent, start, subcategory == "presentation")
 
 
+func stop_preview() -> void:
+	if is_instance_valid(_preview):
+		_preview.stop()
+
+
 func release_controls() -> void:
+	stop_preview()
+	_preview = null
 	_bg_picker = null
 	_primary_picker = null
 	_accent_picker = null
@@ -144,43 +153,52 @@ func _build_display_section(parent: VBoxContainer, data: Dictionary) -> void:
 	vsync_toggle.toggled.connect(_on_vsync_toggled)
 	row.add_child(vsync_toggle)
 
+const THEME_NAMES := {"graphite":"石墨","aurora":"极光","slate":"青灰","carbon":"炭黑","nocturne":"夜曲",
+	"amber":"琥珀","wisteria":"紫藤","sakura":"樱花","mint":"薄荷","ocean":"深海",
+	"dusk":"暮色","stardust":"星尘","haru":"春日","haru_night":"春夜"}
+
+
 func _build_theme_section(parent: VBoxContainer, data: Dictionary) -> void:
 	parent.add_child(KIT.section_label("预设主题", data))
 	var grid := GridContainer.new()
-	var viewport_width: float = host.get_viewport_rect().size.x
-	grid.columns = 3 if viewport_width <= 520.0 else 4 if viewport_width <= 820.0 else 6
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation",10)
+	grid.add_theme_constant_override("v_separation",10)
 	parent.add_child(grid)
 	for key in ThemeMgr.get_theme_keys():
-		var item_data := ThemeMgr.get_theme_data(str(key))
+		var item := ThemeMgr.get_theme_data(str(key))
+		var chosen: bool = key==ThemeMgr.current_theme_name
 		var button := Button.new()
-		button.text = ""
-		button.custom_minimum_size = Vector2(88, 48)
-		var style := KIT.style(Color(1, 1, 1, 0.025), Color(item_data.primary) if str(key) == ThemeMgr.current_theme_name else Color(data.text, 0.10), 10, 5)
-		button.add_theme_stylebox_override("normal", style)
-		var hover := style.duplicate()
-		hover.border_color = Color(item_data.primary)
-		button.add_theme_stylebox_override("hover", hover)
-		var center := CenterContainer.new()
-		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(center)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		center.add_child(row)
-		var dot := PanelContainer.new()
-		dot.custom_minimum_size = Vector2(18, 18)
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dot.add_theme_stylebox_override("panel", KIT.style(Color(item_data.primary), Color(item_data.bg), 9, 0))
-		row.add_child(dot)
-		var name := Label.new()
-		name.text = str(key).capitalize()
-		name.add_theme_font_size_override("font_size", 9)
-		name.add_theme_color_override("font_color", Color(data.text))
-		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(name)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(118,64)
+		button.tooltip_text = str(key).capitalize()
+		button.text = str(THEME_NAMES.get(key,key))
+		button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		button.add_theme_font_size_override("font_size",16)
+		for state in ["normal","hover","pressed"]:
+			var style := KIT.style(Color(item.bg),Color(data.text,0.18),5,5)
+			style.content_margin_right = 18
+			if chosen or state!="normal":
+				style.border_color = Color(item.primary)
+				style.set_border_width_all(3 if chosen else 2)
+			button.add_theme_stylebox_override(state,style)
+		for state in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:
+			button.add_theme_color_override(state,Color(item.text))
+		for i in 3:
+			var dot := Panel.new()
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			dot.position = Vector2(14+i*14,22)
+			dot.size = Vector2(19,19)
+			dot.add_theme_stylebox_override("panel",KIT.style(Color(item[["text","accent","primary"][i]]),Color(item.bg),10,0))
+			button.add_child(dot)
+		if chosen:
+			var mark := Label.new()
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mark.text = "✓"
+			mark.add_theme_font_size_override("font_size",14)
+			mark.add_theme_color_override("font_color",Color(item.text))
+			mark.position = Vector2(8,1)
+			button.add_child(mark)
 		var theme_key := str(key)
 		button.pressed.connect(func():
 			Settings.settings.ui.theme = theme_key
@@ -188,6 +206,7 @@ func _build_theme_section(parent: VBoxContainer, data: Dictionary) -> void:
 			ThemeMgr.apply_theme(theme_key)
 		)
 		grid.add_child(button)
+
 
 func _build_audio_section(parent: VBoxContainer, data: Dictionary) -> void:
 	parent.add_child(KIT.section_label("声音", data))
@@ -228,6 +247,77 @@ func _build_audio_section(parent: VBoxContainer, data: Dictionary) -> void:
 	mute_button.pressed.connect(func():
 		slider.value = 0.0 if slider.value > 0.0 else 0.7
 	)
+	_build_kitchen_sounds(parent,data)
+
+
+func _build_kitchen_sounds(parent: VBoxContainer, data: Dictionary) -> void:
+	parent.add_child(KIT.section_label("双人小家  /  早餐音效",data))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",12)
+	parent.add_child(row)
+	var volume := HSlider.new()
+	volume.name = "BreakfastGain"
+	volume.min_value = 0.0
+	volume.max_value = 1.0
+	volume.step = 0.01
+	volume.value = float(Settings.settings.audio.get("breakfast",1.0))
+	volume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var percent := Label.new()
+	percent.custom_minimum_size.x = 58
+	percent.text = "%d%%" % roundi(volume.value*100)
+	var player := Sounds.new()
+	_preview = player
+	row.add_child(player)
+	var select := OptionButton.new()
+	select.name = "BreakfastClip"
+	select.custom_minimum_size.x = 158
+	for label in ["煎蛋","端杯","摆盘","拉椅子","咬吐司","收餐具","洗碗","擦干"]:
+		select.add_item(label)
+	row.add_child(select)
+	row.add_child(volume)
+	row.add_child(percent)
+	player.volume_db = Sounds.meal_db(Settings.settings.audio.master,volume.value)
+	volume.value_changed.connect(func(value: float):
+		player.volume_db = Sounds.meal_db(Settings.settings.audio.master,value)
+		percent.text = "%d%%" % roundi(value*100)
+		Settings.settings.audio.breakfast = value
+		if not volume.is_dragging():
+			Settings.save()
+	)
+	volume.drag_ended.connect(func(changed: bool):
+		if changed:
+			Settings.save()
+	)
+	var play := Button.new()
+	play.name = "PlayBreakfast"
+	play.text = "试听"
+	play.custom_minimum_size = Vector2(80,36)
+	play.pressed.connect(func():
+		if player.playing:
+			player.stop()
+			play.text = "试听"
+		else:
+			player.stream = player.breakfast_clip(Sounds.BREAKFAST[select.selected])
+			player.play()
+			play.text = "停止"
+	)
+	player.finished.connect(func(): play.text = "试听")
+	select.item_selected.connect(func(_index: int):
+		player.stop()
+		play.text = "试听"
+	)
+	row.add_child(play)
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size",14)
+	hint.add_theme_color_override("font_color",Color(data.secondary))
+	var update := func(index: int):
+		hint.text = "替换音效时，把 %s.wav 放入用户数据目录下的 SpringHaven/audio 文件夹。也支持 OGG 和 MP3。" % Sounds.BREAKFAST[index]
+	select.item_selected.connect(update)
+	update.call(0)
+	parent.add_child(hint)
+
+
 func _build_custom_color_section(parent: VBoxContainer, data: Dictionary) -> void:
 	parent.add_child(KIT.section_label("自定义颜色", data))
 	var row := HBoxContainer.new()
@@ -240,7 +330,7 @@ func _build_custom_color_section(parent: VBoxContainer, data: Dictionary) -> voi
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
 	var apply_button := Button.new()
-	apply_button.text = "应用"
+	apply_button.text = "应用配色"
 	apply_button.custom_minimum_size = Vector2(76, 34)
 	apply_button.pressed.connect(_apply_custom_colors)
 	row.add_child(apply_button)
@@ -302,11 +392,11 @@ func _color_picker(label_text: String, color: Color, parent: HBoxContainer) -> C
 	parent.add_child(group)
 	var label := Label.new()
 	label.text = label_text
-	label.add_theme_font_size_override("font_size", 11)
+	label.add_theme_font_size_override("font_size", 15)
 	group.add_child(label)
 	var picker := ColorPickerButton.new()
 	picker.color = color
-	picker.custom_minimum_size = Vector2(88, 32)
+	picker.custom_minimum_size = Vector2(138, 38)
 	picker.edit_alpha = false
 	picker.tooltip_text = "%s  #%s" % [label_text, color.to_html(false).to_upper()]
 	var data := ThemeMgr.get_current_theme_data()

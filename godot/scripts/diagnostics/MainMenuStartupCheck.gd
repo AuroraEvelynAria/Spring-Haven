@@ -40,6 +40,10 @@ func _run() -> void:
 		_expect(journey_library.visible, "旅程档案面板无法打开")
 		journey_library.call("close_panel")
 		_expect(not journey_library.visible, "旅程档案面板无法关闭")
+	var home_button := menu.find_child("SharedHomeButton",true,false) as Button
+	menu.call("_on_core_health_for_navigation",false,"")
+	_expect(home_button!=null and not home_button.disabled,"本地小家不依赖聊天服务")
+	_expect((menu.get("_start_button") as Button).disabled,"原旅程仍应等待核心就绪")
 	menu.call("_show_core_startup_failure")
 	await process_frame
 	_expect(startup_dialog.visible, "Core 启动失败对话框无法显示")

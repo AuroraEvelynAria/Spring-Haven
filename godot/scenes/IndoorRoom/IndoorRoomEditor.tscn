@@ -1,0 +1,527 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://scenes/IndoorRoom/IndoorRoomEditor.gd" id="1_editor"]
+[ext_resource type="PackedScene" path="res://scenes/IndoorRoom/IndoorRoom.tscn" id="2_room"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_button"]
+content_margin_left = 11.0
+content_margin_top = 6.0
+content_margin_right = 11.0
+content_margin_bottom = 6.0
+bg_color = Color(0.95, 0.92, 0.88, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_hover"]
+content_margin_left = 11.0
+content_margin_top = 6.0
+content_margin_right = 11.0
+content_margin_bottom = 6.0
+bg_color = Color(0.91, 0.86, 0.79, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_pressed"]
+content_margin_left = 11.0
+content_margin_top = 6.0
+content_margin_right = 11.0
+content_margin_bottom = 6.0
+bg_color = Color(0.82, 0.85, 0.77, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_disabled"]
+content_margin_left = 11.0
+content_margin_top = 6.0
+content_margin_right = 11.0
+content_margin_bottom = 6.0
+bg_color = Color(0.94, 0.92, 0.9, 0.55)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.38, 0.45, 0.31, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_primary"]
+content_margin_left = 11.0
+content_margin_top = 6.0
+content_margin_right = 11.0
+content_margin_bottom = 6.0
+bg_color = Color(0.30, 0.38, 0.26, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_primary_hover"]
+content_margin_left = 11.0
+content_margin_top = 6.0
+content_margin_right = 11.0
+content_margin_bottom = 6.0
+bg_color = Color(0.39, 0.46, 0.33, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_sidebar"]
+content_margin_left = 16.0
+content_margin_top = 16.0
+content_margin_right = 16.0
+content_margin_bottom = 16.0
+bg_color = Color(0.992, 0.978, 0.953, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.87, 0.82, 0.76, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_frame"]
+content_margin_left = 5.0
+content_margin_top = 5.0
+content_margin_right = 5.0
+content_margin_bottom = 5.0
+bg_color = Color(0.992, 0.978, 0.953, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.87, 0.82, 0.76, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="Theme" id="Theme_room_editor"]
+default_font_size = 15
+Button/colors/font_color = Color(0.25, 0.21, 0.17, 1)
+Button/colors/font_disabled_color = Color(0.51, 0.48, 0.42, 1)
+Button/colors/font_focus_color = Color(0.25, 0.21, 0.17, 1)
+Button/colors/font_hover_color = Color(0.25, 0.21, 0.17, 1)
+Button/colors/font_hover_pressed_color = Color(0.20, 0.29, 0.16, 1)
+Button/colors/font_pressed_color = Color(0.20, 0.29, 0.16, 1)
+Button/styles/disabled = SubResource("StyleBox_disabled")
+Button/styles/focus = SubResource("StyleBox_focus")
+Button/styles/hover = SubResource("StyleBox_hover")
+Button/styles/hover_pressed = SubResource("StyleBox_pressed")
+Button/styles/normal = SubResource("StyleBox_button")
+Button/styles/pressed = SubResource("StyleBox_pressed")
+Label/colors/font_color = Color(0.25, 0.21, 0.17, 1)
+MutedLabel/base_type = &"Label"
+MutedLabel/colors/font_color = Color(0.41, 0.36, 0.31, 1)
+MutedLabel/font_sizes/font_size = 13
+PrimaryButton/base_type = &"Button"
+PrimaryButton/colors/font_color = Color(1, 0.98, 0.94, 1)
+PrimaryButton/colors/font_focus_color = Color(1, 0.98, 0.94, 1)
+PrimaryButton/colors/font_hover_color = Color(1, 0.98, 0.94, 1)
+PrimaryButton/colors/font_pressed_color = Color(1, 0.98, 0.94, 1)
+PrimaryButton/styles/hover = SubResource("StyleBox_primary_hover")
+PrimaryButton/styles/normal = SubResource("StyleBox_primary")
+PrimaryButton/styles/pressed = SubResource("StyleBox_primary_hover")
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_caption"]
+bg_color = Color(0.115, 0.073, 0.125, 0.84)
+content_margin_left = 23.0
+content_margin_top = 13.0
+content_margin_right = 23.0
+content_margin_bottom = 13.0
+corner_radius_top_left = 11
+corner_radius_top_right = 11
+corner_radius_bottom_right = 11
+corner_radius_bottom_left = 11
+
+[node name="IndoorRoomEditor" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("Theme_room_editor")
+script = ExtResource("1_editor")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.947, 0.928, 0.887, 1)
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 16.0
+offset_right = -24.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Layout/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 29
+text = "室内工坊"
+
+[node name="Lighting" type="HBoxContainer" parent="Layout/Header"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+
+[node name="Day" type="Button" parent="Layout/Header/Lighting"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "日间"
+
+[node name="Sunset" type="Button" parent="Layout/Header/Lighting"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+tooltip_text = "进入房间，陪小奈从晚霞读到暮色。"
+text = "晚霞"
+
+[node name="Dusk" type="Button" parent="Layout/Header/Lighting"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "暮色"
+
+[node name="Clean" type="Button" parent="Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+text = "全屏预览"
+
+[node name="Walk" type="Button" parent="Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PrimaryButton"
+text = "进入房间"
+
+[node name="SharedHome" type="Button" parent="Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "看小玲和小奈在四个房间里生活。返回时保留当前布置。"
+text = "双人小家"
+
+[node name="BackToMenu" type="Button" parent="Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+text = "返回主菜单"
+
+[node name="Body" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="Sidebar" type="PanelContainer" parent="Layout/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(228, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_sidebar")
+
+[node name="Content" type="VBoxContainer" parent="Layout/Body/Sidebar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="FurnitureHeading" type="Label" parent="Layout/Body/Sidebar/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "家具"
+
+[node name="FurnitureScroll" type="ScrollContainer" parent="Layout/Body/Sidebar/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="FurnitureList" type="VBoxContainer" parent="Layout/Body/Sidebar/Content/FurnitureScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Snap" type="Button" parent="Layout/Body/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "网格吸附 · 10 cm"
+tooltip_text = "开启时将家具中心对齐到最近的格点"
+
+[node name="Divider" type="HSeparator" parent="Layout/Body/Sidebar/Content"]
+layout_mode = 2
+
+[node name="Selection" type="Label" parent="Layout/Body/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text_overrun_behavior = 3
+
+[node name="Rotation" type="GridContainer" parent="Layout/Body/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 5
+columns = 2
+
+[node name="DividerAfterRotation" type="HSeparator" parent="Layout/Body/Sidebar/Content"]
+layout_mode = 2
+
+[node name="SaveActions" type="HBoxContainer" parent="Layout/Body/Sidebar/Content"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Save" type="Button" parent="Layout/Body/Sidebar/Content/SaveActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PrimaryButton"
+text = "保存"
+
+[node name="Reload" type="Button" parent="Layout/Body/Sidebar/Content/SaveActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "重新加载"
+
+[node name="Restore" type="Button" parent="Layout/Body/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "恢复默认布局"
+
+[node name="LayoutStatus" type="Label" parent="Layout/Body/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+autowrap_mode = 3
+
+[node name="Preview" type="VBoxContainer" parent="Layout/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="PreviewBar" type="HBoxContainer" parent="Layout/Body/Preview"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="Plan" type="Button" parent="Layout/Body/Preview/PreviewBar"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "俯视编辑"
+
+[node name="Hero" type="Button" parent="Layout/Body/Preview/PreviewBar"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "电影视角"
+
+[node name="RendererStatus" type="Label" parent="Layout/Body/Preview/PreviewBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"MutedLabel"
+horizontal_alignment = 2
+text_overrun_behavior = 3
+
+[node name="ViewFrame" type="PanelContainer" parent="Layout/Body/Preview"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBox_frame")
+
+[node name="View" type="Control" parent="Layout/Body/Preview/ViewFrame"]
+layout_mode = 2
+clip_contents = true
+mouse_filter = 2
+
+[node name="RoomView" type="SubViewportContainer" parent="Layout/Body/Preview/ViewFrame/View"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="Layout/Body/Preview/ViewFrame/View/RoomView"]
+unique_name_in_owner = true
+own_world_3d = true
+msaa_3d = 1
+size = Vector2i(800, 520)
+
+[node name="Room" parent="Layout/Body/Preview/ViewFrame/View/RoomView/SubViewport" instance=ExtResource("2_room")]
+unique_name_in_owner = true
+
+[node name="FootprintOverlay" type="Control" parent="Layout/Body/Preview/ViewFrame/View"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ViewHint" type="Label" parent="Layout/Body/Preview"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text_overrun_behavior = 3
+
+[node name="CleanReturn" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -160.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 53.0
+grow_horizontal = 0
+theme_type_variation = &"PrimaryButton"
+text = "返回编辑  Esc"
+
+[node name="WalkOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Aim" type="Label" parent="WalkOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -14.0
+offset_top = -14.0
+offset_right = 14.0
+offset_bottom = 14.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.98, 0.94, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.10, 0.08, 0.95)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 20
+text = "·"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="WalkTarget" type="Label" parent="WalkOverlay"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_top = 18.0
+offset_bottom = 44.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.98, 0.94, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.10, 0.08, 0.95)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+
+[node name="Dialogue" type="CenterContainer" parent="WalkOverlay"]
+layout_mode = 1
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -139.0
+offset_bottom = -60.0
+mouse_filter = 2
+
+[node name="Caption" type="PanelContainer" parent="WalkOverlay/Dialogue"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_caption")
+
+[node name="Content" type="HBoxContainer" parent="WalkOverlay/Dialogue/Caption"]
+layout_mode = 2
+theme_override_constants/separation = 18
+mouse_filter = 2
+
+[node name="Speaker" type="Label" parent="WalkOverlay/Dialogue/Caption/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.76, 0.50, 1)
+theme_override_font_sizes/font_size = 17
+text = "小奈"
+
+[node name="Line" type="Label" parent="WalkOverlay/Dialogue/Caption/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.91, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="WalkHelp" type="Label" parent="WalkOverlay"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -48.0
+offset_bottom = -20.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.98, 0.94, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.10, 0.08, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 14
+text = "WASD 移动  ·  鼠标观察  ·  Esc 返回工坊"
+horizontal_alignment = 1
+
+[node name="DiscardLayoutDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "布局尚未保存"
+dialog_text = "放弃未保存的布局改动并返回主菜单？"
+ok_button_text = "放弃并返回"
+cancel_button_text = "继续编辑"

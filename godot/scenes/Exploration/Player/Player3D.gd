@@ -19,6 +19,9 @@ signal interact_requested(target: Dictionary)
 
 @export_category("Camera")
 @export var capture_mouse_on_ready: bool = true
+@export var handle_escape: bool = true
+@export var first_person: bool = false
+@export var interpolate_first_person_position: bool = false
 @export_range(0.0005, 0.02, 0.0005) var mouse_sensitivity: float = 0.0025
 @export_range(-89.0, -1.0, 1.0) var minimum_pitch_degrees: float = -65.0
 @export_range(1.0, 89.0, 1.0) var maximum_pitch_degrees: float = 45.0
@@ -42,13 +45,45 @@ var _camera_pitch: float = 0.0
 var _jump_requested: bool = false
 var _stride_phase: float = 0.0
 var _interact_target: Dictionary = {}
+var _interpolate_camera := false
+var _camera_offset: Vector3
+var _previous_camera_body_position: Vector3
+var _current_camera_body_position: Vector3
 
 
 func _ready() -> void:
 	_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 	_camera_pitch = _pitch_pivot.rotation.x
 	_spring_arm.add_excluded_object(get_rid())
+	if first_person:
+		_spring_arm.spring_length = 0.0
+		_spring_arm.set_physics_process_internal(false)
+		_visual_root.hide()
+	_interpolate_camera = first_person and interpolate_first_person_position
+	set_process(_interpolate_camera)
+	if _interpolate_camera:
+		var camera_transform := _camera_rig.global_transform
+		_camera_offset = camera_transform.origin - global_position
+		_previous_camera_body_position = global_position
+		_current_camera_body_position = global_position
+		_camera_rig.top_level = true
+		_camera_rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_camera_rig.global_transform = camera_transform
 	set_mouse_captured(capture_mouse_on_ready)
+
+
+func _process(_delta: float) -> void:
+	# Physics owns the body and ray origin. Only the rendered eye position is interpolated.
+	if not global_position.is_equal_approx(_current_camera_body_position):
+		_previous_camera_body_position = global_position
+		_current_camera_body_position = global_position
+	_camera_rig.global_position = _camera_offset + _previous_camera_body_position.lerp(
+		_current_camera_body_position, Engine.get_physics_interpolation_fraction()
+	)
+
+
+func make_camera_current() -> void:
+	($CameraRig/Pitch/SpringArm3D/Camera3D as Camera3D).make_current()
 
 
 func _exit_tree() -> void:
@@ -61,7 +96,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key_event := event as InputEventKey
 		if key_event.pressed and not key_event.echo:
-			if _event_matches_key(key_event, KEY_ESCAPE):
+			if handle_escape and _event_matches_key(key_event, KEY_ESCAPE):
 				set_mouse_captured(Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
 				return
 			if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -115,7 +150,11 @@ func _physics_process(delta: float) -> void:
 			minf(turn_speed * delta, 1.0)
 		)
 
+	if _interpolate_camera:
+		_previous_camera_body_position = global_position
 	move_and_slide()
+	if _interpolate_camera:
+		_current_camera_body_position = global_position
 	_animate_block_character(delta)
 	_update_interact_target()
 

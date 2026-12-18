@@ -2,7 +2,7 @@ extends Control
 
 signal closed
 
-const GLASS_SHADER := preload("res://shaders/glass.gdshader")
+const Paper := preload("res://scripts/ui/MorningPaper.gd")
 const KIT := preload("res://scenes/Settings/sections/SettingsUIKit.gd")
 const SECTION_ADVANCED := preload("res://scenes/Settings/sections/SettingsSectionAdvanced.gd")
 const SECTION_KNOWLEDGE := preload("res://scenes/Settings/sections/SettingsSectionKnowledge.gd")
@@ -54,6 +54,9 @@ const DEFAULT_SETTINGS_SUBCATEGORIES := {
 var _scrim: ColorRect
 var _panel: PanelContainer
 var _content: VBoxContainer
+var _index := VBoxContainer.new()
+var _heading := VBoxContainer.new()
+var _scroll := ScrollContainer.new()
 var _developer_discard_dialog: ConfirmationDialog
 var _settings_category := "general"
 var _settings_subcategory := "appearance"
@@ -107,13 +110,14 @@ func show_panel(initial_category: String = "") -> void:
 	show()
 	_provider.refresh_status.call_deferred()
 	modulate.a = 0.0
-	_panel.scale = Vector2(0.97, 0.97)
+	_panel.scale = Vector2(0.99, 0.99)
 	_panel.pivot_offset = _panel.size / 2.0
 	var tween := create_tween().set_parallel(true)
-	tween.tween_property(self, "modulate:a", 1.0, 0.24).set_ease(Tween.EASE_OUT)
-	tween.tween_property(_panel, "scale", Vector2.ONE, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.tween_property(self, "modulate:a", 1.0, 0.16).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_panel, "scale", Vector2.ONE, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 func close_panel() -> void:
+	_general.stop_preview()
 	_provider.cancel_pending_requests()
 	var tween := create_tween()
 	tween.tween_property(self, "modulate:a", 0.0, 0.18)
@@ -122,38 +126,47 @@ func close_panel() -> void:
 	closed.emit()
 
 func _build_shell() -> void:
+	Paper.illustration(self)
 	_scrim = ColorRect.new()
 	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_scrim.color = Color(str(ThemeMgr.get_current_theme_data().bg)) # 隔离视图：实心主题底色
+	_scrim.color = Color(Paper.INK,0.48)
 	_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_scrim.gui_input.connect(_on_scrim_input)
 	add_child(_scrim)
-
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(880, 540)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(_panel)
-
+	var pages := HBoxContainer.new()
+	pages.add_theme_constant_override("separation",0)
+	_panel.add_child(pages)
+	var binding := PanelContainer.new()
+	binding.custom_minimum_size.x = 220
+	binding.add_theme_stylebox_override("panel",Paper.sheet(Paper.KRAFT,18,24))
+	pages.add_child(binding)
+	binding.add_child(_index)
+	_index.add_theme_constant_override("separation",10)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_top", 22)
-	margin.add_theme_constant_override("margin_bottom", 22)
-	_panel.add_child(margin)
-
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	margin.add_child(scroll)
-
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["top","bottom","left","right"]:
+		margin.add_theme_constant_override("margin_"+side,26 if side in ["left","right"] else 20)
+	pages.add_child(margin)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation",16)
+	margin.add_child(page)
+	page.add_child(_heading)
+	_heading.add_theme_constant_override("separation",14)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
+	page.add_child(_scroll)
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_theme_constant_override("separation", 12)
-	scroll.add_child(_content)
+	_content.add_theme_constant_override("separation", 15)
+	_scroll.add_child(_content)
 	_apply_panel_style()
 	_update_panel_size()
 
@@ -185,9 +198,12 @@ func _rebuild_content() -> void:
 	_provider.release_controls()
 	_advanced.release_controls()
 	_knowledge.release_controls()
-	for child in _content.get_children():
-		_content.remove_child(child)
-		child.queue_free()
+	for container in [_content,_index,_heading]:
+		for child in container.get_children():
+			container.remove_child(child)
+			child.queue_free()
+	_scroll.scroll_vertical = 0
+	_scroll.scroll_horizontal = 0
 	var data := ThemeMgr.get_current_theme_data()
 	_build_header(data)
 	_build_category_navigation(data)
@@ -206,99 +222,98 @@ func _rebuild_content() -> void:
 	KIT.apply_content_readability(_content, data)
 
 func _build_header(data: Dictionary) -> void:
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	_content.add_child(header)
 	var title := Label.new()
-	title.text = "设置"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(data.text))
-	header.add_child(title)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-	var close_button := Button.new()
-	close_button.text = "✕"
-	close_button.tooltip_text = "关闭"
-	close_button.flat = true
-	close_button.add_theme_font_size_override("font_size", 16)
-	close_button.add_theme_color_override("font_color", Color(data.text, 0.78))
-	close_button.add_theme_color_override("font_hover_color", Color(data.primary))
-	close_button.pressed.connect(_request_close_panel)
-	header.add_child(close_button)
+	title.text = "设 置"
+	title.add_theme_font_override("font",Paper.HAND)
+	title.add_theme_font_size_override("font_size",32)
+	title.add_theme_color_override("font_color",Paper.PINE)
+	var book := HBoxContainer.new()
+	book.alignment = BoxContainer.ALIGNMENT_CENTER
+	book.add_theme_constant_override("separation",12)
+	_index.add_child(book)
+	book.add_child(Paper.Sprig.new())
+	book.add_child(title)
+	_index.add_child(Paper.Rule.new())
+	var header := HBoxContainer.new()
+	_heading.add_child(header)
+	var section := Label.new()
+	for category in SETTINGS_CATEGORIES:
+		if category.id==_settings_category:
+			section.text = "体验设置" if category.id=="general" else str(category.label)
+	section.add_theme_font_size_override("font_size",26)
+	section.add_theme_font_override("font",Paper.HAND)
+	section.add_theme_color_override("font_color",Color(data.text))
+	section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(section)
+	var close := Button.new()
+	close.text = "收起   Esc"
+	close.tooltip_text = "关闭设置"
+	close.add_theme_font_size_override("font_size",15)
+	Paper.text_color(close,Color(data.text))
+	close.add_theme_stylebox_override("normal",Paper.sheet(Color(data.text,0.06)))
+	close.add_theme_stylebox_override("hover",Paper.sheet(Color(data.text,0.12)))
+	close.pressed.connect(_request_close_panel)
+	header.add_child(close)
 
-func _build_category_navigation(data: Dictionary) -> void:
+
+func _build_category_navigation(_data: Dictionary) -> void:
 	_category_buttons.clear()
-	var navigation := HFlowContainer.new()
-	navigation.add_theme_constant_override("h_separation", 7)
-	navigation.add_theme_constant_override("v_separation", 7)
-	_content.add_child(navigation)
-	for category_variant in SETTINGS_CATEGORIES:
-		var category: Dictionary = category_variant
-		var category_id := str(category.id)
+	for i in SETTINGS_CATEGORIES.size():
+		var category: Dictionary = SETTINGS_CATEGORIES[i]
+		var id := str(category.id)
+		var selected := id==_settings_category
 		var button := Button.new()
-		button.text = str(category.label)
-		button.toggle_mode = true
-		button.button_pressed = category_id == _settings_category
-		button.custom_minimum_size = Vector2(128, 38)
-		button.add_theme_color_override("font_color", Color(data.text, 0.88))
-		button.add_theme_color_override("font_hover_color", Color(data.text))
-		button.add_theme_stylebox_override(
-			"normal", KIT.style(Color(data.text, 0.045), Color(data.text, 0.11), 7, 7)
-		)
-		button.add_theme_stylebox_override(
-			"hover", KIT.style(Color(data.primary, 0.10), Color(data.primary, 0.42), 7, 7)
-		)
-		if category_id == _settings_category:
-			var selected_style := KIT.style(Color(data.primary, 0.19), Color(data.primary, 0.78), 7, 7)
-			button.add_theme_stylebox_override("normal", selected_style)
-			button.add_theme_stylebox_override("pressed", selected_style)
-			button.add_theme_color_override("font_pressed_color", Color(data.text))
-		var selected_id := category_id
-		button.pressed.connect(
-			func(): _switch_settings_category(selected_id),
-			CONNECT_DEFERRED
-		)
-		navigation.add_child(button)
-		_category_buttons[category_id] = button
+		button.text = "0%d    %s" % [i+1,category.label]
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size.y = 48
+		button.add_theme_font_size_override("font_size",clampi(int(Settings.settings.ui.font_size)+2,16,20))
+		button.add_theme_stylebox_override("normal",Paper.sheet(Paper.PINE if selected else Color.TRANSPARENT,14,6,selected))
+		var over := Paper.sheet(Paper.PINE if selected else Paper.PAPER,14,6)
+		button.add_theme_stylebox_override("hover",over)
+		button.add_theme_stylebox_override("pressed",over)
+		Paper.text_color(button, Paper.PAPER if selected else Paper.INK)
+		button.pressed.connect(_switch_settings_category.bind(id),CONNECT_DEFERRED)
+		_index.add_child(button)
+		_category_buttons[id] = button
+	var space := Control.new()
+	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_index.add_child(space)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel",Paper.sheet(Paper.PAPER,6,6,true))
+	frame.custom_minimum_size = Vector2(164,112)
+	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_index.add_child(frame)
+	var print_art := Paper.illustration(frame)
+	var crop := AtlasTexture.new()
+	crop.atlas = Paper.ART
+	var extent := Paper.ART.get_size()
+	crop.region = Rect2(extent*Vector2(0.42,0.12),extent*Vector2(0.47,0.53))
+	print_art.texture = crop
+	frame.set_deferred("rotation",-0.035)
+
 
 func _build_subcategory_navigation(data: Dictionary) -> void:
 	_subcategory_buttons.clear()
-	var definitions = SETTINGS_SUBCATEGORIES.get(_settings_category, [])
-	if not definitions is Array or (definitions as Array).is_empty():
-		return
-	var navigation := HFlowContainer.new()
-	navigation.add_theme_constant_override("h_separation", 5)
-	navigation.add_theme_constant_override("v_separation", 5)
-	_content.add_child(navigation)
-	for definition_variant in definitions:
-		var definition: Dictionary = definition_variant
-		var subcategory_id := str(definition.id)
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation",12)
+	tabs.add_theme_constant_override("v_separation",6)
+	_heading.add_child(tabs)
+	for definition in SETTINGS_SUBCATEGORIES[_settings_category]:
+		var id := str(definition.id)
+		var selected := id==_settings_subcategory
 		var button := Button.new()
 		button.text = str(definition.label)
-		button.toggle_mode = true
-		button.button_pressed = subcategory_id == _settings_subcategory
-		button.custom_minimum_size = Vector2(112, 32)
-		button.add_theme_color_override("font_color", Color(data.text, 0.82))
-		button.add_theme_color_override("font_hover_color", Color(data.text))
-		button.add_theme_stylebox_override(
-			"normal", KIT.style(Color(data.text, 0.025), Color(data.text, 0.09), 7, 6)
-		)
-		button.add_theme_stylebox_override(
-			"hover", KIT.style(Color(data.accent, 0.09), Color(data.accent, 0.36), 7, 6)
-		)
-		if subcategory_id == _settings_subcategory:
-			var selected_style := KIT.style(Color(data.accent, 0.16), Color(data.accent, 0.66), 7, 6)
-			button.add_theme_stylebox_override("normal", selected_style)
-			button.add_theme_stylebox_override("pressed", selected_style)
-			button.add_theme_color_override("font_pressed_color", Color(data.text))
-		var selected_id := subcategory_id
-		button.pressed.connect(
-			func(): _switch_settings_subcategory(selected_id),
-			CONNECT_DEFERRED
-		)
-		navigation.add_child(button)
-		_subcategory_buttons[subcategory_id] = button
+		button.add_theme_font_size_override("font_size",maxi(16,int(Settings.settings.ui.font_size)))
+		var accent := Color(data.primary) if data.is_dark else Paper.SEAL.darkened(0.15)
+		for state in ["normal","hover","pressed"]:
+			var bg := Paper.sheet(Color(data.text,0.06 if state!="normal" else 0.0),12,7)
+			bg.border_width_bottom = 3
+			bg.border_color = accent if selected else Color(data.text,0.14)
+			button.add_theme_stylebox_override(state,bg)
+		Paper.text_color(button,Color(data.text,1 if selected else 0.76))
+		button.pressed.connect(_switch_settings_subcategory.bind(id),CONNECT_DEFERRED)
+		tabs.add_child(button)
+		_subcategory_buttons[id] = button
 
 func _switch_settings_category(category_id: String) -> void:
 	if category_id == "interaction":
@@ -371,22 +386,17 @@ func _restore_visible_category_draft() -> void:
 
 func _apply_panel_style() -> void:
 	var data := ThemeMgr.get_current_theme_data()
-	_panel.add_theme_stylebox_override("panel", KIT.style(Color(data.bg, 0.97), Color(data.text, 0.12), 24, 0))
-	var material := ShaderMaterial.new()
-	material.shader = GLASS_SHADER
-	material.set_shader_parameter("tint_color", Color(data.bg))
-	material.set_shader_parameter("tint_strength", 0.88)
-	material.set_shader_parameter("blur_lod", 3.0)
-	_panel.material = material
+	_panel.add_theme_stylebox_override("panel",Paper.sheet(Color(data.bg),0,0,true))
 
 func _update_panel_size() -> void:
 	if _panel:
 		var viewport_size := get_viewport_rect().size
-		_panel.custom_minimum_size = Vector2(minf(960.0, viewport_size.x - 24.0), minf(720.0, viewport_size.y - 24.0))
+		var wide := int(Settings.settings.ui.font_size)>=19
+		var width := minf(1248.0,viewport_size.x-32.0) if wide else minf(1112.0,viewport_size.x-48.0)
+		_panel.custom_minimum_size = Vector2(width,minf(730.0,viewport_size.y-80.0))
 
 func _on_theme_changed(_data: Dictionary) -> void:
-	if is_instance_valid(_scrim):
-		_scrim.color = Color(str(ThemeMgr.get_current_theme_data().bg))
+	_update_panel_size()
 	_apply_panel_style()
 	if visible:
 		call_deferred("_rebuild_content_preserving_developer_draft")

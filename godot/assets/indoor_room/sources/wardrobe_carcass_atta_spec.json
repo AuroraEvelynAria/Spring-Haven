@@ -1,0 +1,104 @@
+{
+  "schema": "atta.spec/v3",
+  "name": "spring_haven_wardrobe_carcass_shell",
+  "model": {
+    "kind": "graph",
+    "units": "mm",
+    "segments": 64,
+    "output": "carcass",
+    "features": [
+      {
+        "id": "side_left",
+        "op": "box",
+        "args": { "size": [32, 540, 2030], "center": [-684, 0, 1075] }
+      },
+      {
+        "id": "side_right",
+        "op": "box",
+        "args": { "size": [32, 540, 2030], "center": [684, 0, 1075] }
+      },
+      {
+        "id": "top",
+        "op": "box",
+        "args": { "size": [1400, 560, 40], "center": [0, 0, 2100] }
+      },
+      {
+        "id": "bottom",
+        "op": "box",
+        "args": { "size": [1368, 540, 28], "center": [0, 0, 74] }
+      },
+      {
+        "id": "back",
+        "op": "box",
+        "args": { "size": [1360, 18, 2030], "center": [0, 271, 1075] }
+      },
+      {
+        "id": "divider",
+        "op": "box",
+        "args": { "size": [28, 524, 2002], "center": [0, 1, 1089] }
+      },
+      {
+        "id": "shelf_low",
+        "op": "box",
+        "args": { "size": [660, 500, 24], "center": [341, 0, 650] }
+      },
+      {
+        "id": "shelf_mid",
+        "op": "box",
+        "args": { "size": [660, 500, 24], "center": [341, 0, 1010] }
+      },
+      {
+        "id": "shelf_high",
+        "op": "box",
+        "args": { "size": [660, 500, 24], "center": [341, 0, 1370] }
+      },
+      {
+        "id": "shelf_top",
+        "op": "box",
+        "args": { "size": [1360, 500, 24], "center": [0, 0, 1960] }
+      },
+      {
+        "id": "plinth",
+        "op": "box",
+        "args": { "size": [1340, 500, 64], "center": [0, 10, 32] }
+      },
+      {
+        "id": "carcass",
+        "op": "union",
+        "inputs": [
+          "side_left",
+          "side_right",
+          "top",
+          "bottom",
+          "back",
+          "divider",
+          "shelf_low",
+          "shelf_mid",
+          "shelf_high",
+          "shelf_top",
+          "plinth"
+        ]
+      }
+    ]
+  },
+  "quality": "review",
+  "material": "wood",
+  "finish": { "bevel_mm": 0.0, "smooth_deg": 30 },
+  "constraints": {
+    "bbox": {
+      "x": [1399.99, 1400.01],
+      "y": [559.99, 560.01],
+      "z": [2119.99, 2120.01]
+    },
+    "closed": true,
+    "n_components": 1,
+    "volume_mm3": [150000000, 450000000],
+    "min_wall_mm": 10
+  },
+  "assumptions": [
+    "Original Spring Haven wardrobe carcass shell; no third-party assets.",
+    "Dimensions in millimetres match the in-game carcass target 1400 x 560 x 2120.",
+    "Front opening faces -Y in this Atta build; the Blender pipeline re-orients to the shared +Z front convention.",
+    "Three shelves occupy the right bay, one full-width shelf sits above the left hanging bay, and the plinth is recessed 40 mm at the front."
+  ]
+}

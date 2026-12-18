@@ -1,0 +1,1 @@
+# Keep Atta rebuild sources, manifests and the intermediate STL out of Godot's import pipeline.

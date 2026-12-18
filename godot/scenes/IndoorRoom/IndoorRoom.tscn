@@ -1,0 +1,514 @@
+[gd_scene load_steps=40 format=3]
+
+[ext_resource type="Script" path="res://scenes/IndoorRoom/IndoorRoom.gd" id="1_room"]
+[ext_resource type="Script" path="res://scenes/IndoorRoom/IndoorRoomGeometry.gd" id="2_geometry"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/sofa.glb" id="3_sofa"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/coffee_table.glb" id="4_table"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/lounge_chair.glb" id="5_chair"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/floor_lamp.glb" id="6_lamp"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/sideboard.glb" id="7_sideboard"]
+
+[ext_resource type="Script" path="res://scenes/Exploration/Perception/Perceivable3D.gd" id="8_perceivable"]
+[ext_resource type="Texture2D" path="res://assets/indoor_room/overcast_soil_4k.hdr" id="9_panorama"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/rattan_chair.glb" id="10_rattan_chair"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/round_pouf.glb" id="11_round_pouf"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/round_side_table.glb" id="12_round_side_table"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/writing_desk.glb" id="13_writing_desk"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/open_bookcase.glb" id="14_open_bookcase"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/single_bed.glb" id="15_single_bed"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/nightstand.glb" id="16_nightstand"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/ceramic_planter.glb" id="17_ceramic_planter"]
+
+[ext_resource type="Script" path="res://scenes/IndoorRoom/IndoorRoomWardrobe.gd" id="18_wardrobe_script"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/wardrobe_carcass.glb" id="19_wardrobe"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/wardrobe_panel.glb" id="20_wardrobe_panel"]
+[ext_resource type="PackedScene" path="res://assets/indoor_room/open_laptop.glb" id="21_laptop"]
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_indoor"]
+panorama = ExtResource("9_panorama")
+
+[sub_resource type="Sky" id="Sky_indoor"]
+sky_material = SubResource("PanoramaSkyMaterial_indoor")
+
+[sub_resource type="Environment" id="Environment_indoor"]
+resource_local_to_scene = true
+background_mode = 2
+sky = SubResource("Sky_indoor")
+background_energy_multiplier = 0.52
+sky_rotation = Vector3(-0.22, 0, 0)
+ambient_light_source = 3
+ambient_light_color = Color(0.85, 0.89, 0.94, 1)
+ambient_light_sky_contribution = 0.35
+ambient_light_energy = 0.20
+reflected_light_source = 2
+tonemap_mode = 2
+tonemap_exposure = 0.94
+ssao_enabled = true
+ssao_radius = 0.65
+ssao_intensity = 1.3
+sdfgi_energy = 1.0
+sdfgi_read_sky_light = true
+sdfgi_use_occlusion = true
+sdfgi_min_cell_size = 0.10
+
+[sub_resource type="BoxShape3D" id="Shape_sofa"]
+size = Vector3(2.08, 0.88, 0.92)
+
+[sub_resource type="BoxShape3D" id="Shape_table"]
+size = Vector3(0.97, 0.42, 0.65)
+
+[sub_resource type="BoxShape3D" id="Shape_chair"]
+size = Vector3(0.80, 0.85, 0.82)
+
+[sub_resource type="BoxShape3D" id="Shape_lamp"]
+size = Vector3(0.46, 1.55, 0.46)
+
+[sub_resource type="BoxShape3D" id="Shape_sideboard"]
+size = Vector3(1.45, 0.68, 0.42)
+
+[sub_resource type="BoxShape3D" id="Shape_kill"]
+size = Vector3(24.0, 2.0, 24.0)
+
+[sub_resource type="BoxShape3D" id="Shape_rattan_chair"]
+size = Vector3(0.65, 0.84, 0.67)
+
+[sub_resource type="BoxShape3D" id="Shape_round_pouf"]
+size = Vector3(0.52, 0.40, 0.52)
+
+[sub_resource type="BoxShape3D" id="Shape_round_side_table"]
+size = Vector3(0.50, 0.52, 0.50)
+
+[sub_resource type="BoxShape3D" id="Shape_writing_desk"]
+size = Vector3(1.27, 0.76, 0.58)
+
+[sub_resource type="BoxShape3D" id="Shape_open_bookcase"]
+size = Vector3(0.78, 1.57, 0.32)
+
+[sub_resource type="BoxShape3D" id="Shape_single_bed"]
+size = Vector3(1.02, 0.90, 2.06)
+
+[sub_resource type="BoxShape3D" id="Shape_nightstand"]
+size = Vector3(0.44, 0.52, 0.39)
+
+[sub_resource type="BoxShape3D" id="Shape_ceramic_planter"]
+size = Vector3(0.44, 0.80, 0.43)
+
+[sub_resource type="BoxShape3D" id="Shape_wardrobe"]
+size = Vector3(1.40, 2.12, 0.66)
+
+[node name="IndoorRoom" type="Node3D"]
+script = ExtResource("1_room")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_indoor")
+
+[node name="WindowLight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-34, 156, 0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 1.15
+light_angular_distance = 0.25
+shadow_enabled = true
+directional_shadow_max_distance = 9.0
+
+[node name="CeilingLight" type="OmniLight3D" parent="."]
+position = Vector3(0, 1.9, 0.55)
+light_color = Color(1, 0.86, 0.68, 1)
+light_energy = 0.60
+shadow_enabled = false
+omni_range = 6.8
+omni_attenuation = 1.35
+
+[node name="VoxelGI" type="VoxelGI" parent="."]
+position = Vector3(0, 1.35, 0)
+size = Vector3(5.55, 2.55, 4.55)
+subdiv = 3
+energy = 1.0
+bias = 1.5
+normal_bias = 0.8
+propagation = 0.85
+
+[node name="Architecture" type="Node3D" parent="."]
+script = ExtResource("2_geometry")
+
+[node name="Furniture" type="Node3D" parent="."]
+
+[node name="Sofa" type="Node3D" parent="Furniture"]
+position = Vector3(-0.72, 0, -1.82)
+visible = false
+metadata/footprint = Vector2(2.08, 0.92)
+metadata/label = "布艺沙发"
+metadata/category = "seating"
+
+[node name="Visual" parent="Furniture/Sofa" instance=ExtResource("3_sofa")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/Sofa"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/Sofa/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "sofa"
+display_name = "布艺沙发"
+description = "带有靠垫的双人沙发。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/Sofa/Collision"]
+position = Vector3(0, 0.44, 0)
+shape = SubResource("Shape_sofa")
+disabled = true
+
+[node name="CoffeeTable" type="Node3D" parent="Furniture"]
+position = Vector3(-0.55, 0, -0.22)
+visible = false
+metadata/footprint = Vector2(0.97, 0.65)
+metadata/label = "橡木茶几"
+metadata/category = "tables"
+
+[node name="Visual" parent="Furniture/CoffeeTable" instance=ExtResource("4_table")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/CoffeeTable"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/CoffeeTable/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "coffee_table"
+display_name = "橡木茶几"
+description = "带有圆角的浅色橡木茶几。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/CoffeeTable/Collision"]
+position = Vector3(0, 0.21, 0)
+shape = SubResource("Shape_table")
+disabled = true
+
+[node name="LoungeChair" type="Node3D" parent="Furniture"]
+position = Vector3(1.92, 0, 0.74)
+rotation_degrees = Vector3(0, -18, 0)
+visible = false
+metadata/footprint = Vector2(0.80, 0.82)
+metadata/label = "休闲椅"
+metadata/category = "seating"
+
+[node name="Visual" parent="Furniture/LoungeChair" instance=ExtResource("5_chair")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/LoungeChair"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/LoungeChair/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "lounge_chair"
+display_name = "休闲椅"
+description = "带木质扶手的布面座椅。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/LoungeChair/Collision"]
+position = Vector3(0, 0.425, 0)
+shape = SubResource("Shape_chair")
+disabled = true
+
+[node name="FloorLamp" type="Node3D" parent="Furniture"]
+position = Vector3(1.42, 0, -1.90)
+metadata/footprint = Vector2(0.46, 0.46)
+metadata/label = "落地灯"
+metadata/category = "decor"
+
+[node name="Visual" parent="Furniture/FloorLamp" instance=ExtResource("6_lamp")]
+
+[node name="LampLight" type="OmniLight3D" parent="Furniture/FloorLamp"]
+position = Vector3(0.07, 1.22, -0.04)
+light_color = Color(1, 0.62, 0.34, 1)
+light_energy = 0.0
+light_size = 0.04
+shadow_blur = 0.12
+shadow_enabled = true
+omni_range = 3.4
+omni_attenuation = 1.35
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/FloorLamp"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/FloorLamp/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "floor_lamp"
+display_name = "落地灯"
+description = "带浅色灯罩的落地灯。"
+available_actions = Array[String](["toggle_light"])
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/FloorLamp/Collision"]
+position = Vector3(0, 0.775, 0)
+shape = SubResource("Shape_lamp")
+
+[node name="Sideboard" type="Node3D" parent="Furniture"]
+position = Vector3(1.42, 0, -2.12)
+visible = false
+metadata/footprint = Vector2(1.45, 0.42)
+metadata/label = "橡木边柜"
+metadata/category = "storage"
+
+[node name="Visual" parent="Furniture/Sideboard" instance=ExtResource("7_sideboard")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/Sideboard"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/Sideboard/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "sideboard"
+display_name = "橡木边柜"
+description = "带抽屉和藤编柜门的橡木边柜。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/Sideboard/Collision"]
+position = Vector3(0, 0.34, 0)
+shape = SubResource("Shape_sideboard")
+disabled = true
+
+[node name="RattanChair" type="Node3D" parent="Furniture"]
+position = Vector3(0.42, 0, -1.15)
+rotation_degrees = Vector3(0, 180, 0)
+metadata/footprint = Vector2(0.65, 0.67)
+metadata/label = "藤编椅"
+metadata/category = "seating"
+
+[node name="Visual" parent="Furniture/RattanChair" instance=ExtResource("10_rattan_chair")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/RattanChair"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/RattanChair/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "rattan_chair"
+display_name = "藤编椅"
+description = "带透空藤编椅背和柔软座垫的木椅。"
+available_actions = Array[String](["sit"])
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/RattanChair/Collision"]
+position = Vector3(0, 0.42, 0)
+shape = SubResource("Shape_rattan_chair")
+
+[node name="RoundPouf" type="Node3D" parent="Furniture"]
+visible = false
+metadata/footprint = Vector2(0.52, 0.52)
+metadata/label = "圆形脚凳"
+metadata/category = "seating"
+
+[node name="Visual" parent="Furniture/RoundPouf" instance=ExtResource("11_round_pouf")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/RoundPouf"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/RoundPouf/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "round_pouf"
+display_name = "圆形脚凳"
+description = "包覆织物的圆形软脚凳。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/RoundPouf/Collision"]
+position = Vector3(0, 0.2, 0)
+shape = SubResource("Shape_round_pouf")
+disabled = true
+
+[node name="RoundSideTable" type="Node3D" parent="Furniture"]
+visible = false
+metadata/footprint = Vector2(0.50, 0.50)
+metadata/label = "圆边几"
+metadata/category = "tables"
+
+[node name="Visual" parent="Furniture/RoundSideTable" instance=ExtResource("12_round_side_table")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/RoundSideTable"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/RoundSideTable/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "round_side_table"
+display_name = "圆边几"
+description = "可以摆在座椅旁的小圆桌。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/RoundSideTable/Collision"]
+position = Vector3(0, 0.26, 0)
+shape = SubResource("Shape_round_side_table")
+disabled = true
+
+[node name="WritingDesk" type="Node3D" parent="Furniture"]
+position = Vector3(0.39, 0, -1.98)
+metadata/footprint = Vector2(1.27, 0.58)
+metadata/label = "写字桌"
+metadata/category = "tables"
+
+[node name="Visual" parent="Furniture/WritingDesk" instance=ExtResource("13_writing_desk")]
+
+[node name="Laptop" parent="Furniture/WritingDesk/Visual" instance=ExtResource("21_laptop")]
+position = Vector3(0.07, 0.76, -0.024)
+rotation_degrees = Vector3(0, -7, 0)
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/WritingDesk"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/WritingDesk/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "writing_desk"
+display_name = "写字桌"
+description = "浅木写字桌，桌面上放着一台打开的笔记本电脑。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/WritingDesk/Collision"]
+position = Vector3(0, 0.38, 0)
+shape = SubResource("Shape_writing_desk")
+
+[node name="OpenBookcase" type="Node3D" parent="Furniture"]
+visible = false
+metadata/footprint = Vector2(0.78, 0.32)
+metadata/label = "开放书架"
+metadata/category = "storage"
+
+[node name="Visual" parent="Furniture/OpenBookcase" instance=ExtResource("14_open_bookcase")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/OpenBookcase"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/OpenBookcase/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "open_bookcase"
+display_name = "开放书架"
+description = "摆有书籍和书挡的开放层板架。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/OpenBookcase/Collision"]
+position = Vector3(0, 0.785, 0)
+shape = SubResource("Shape_open_bookcase")
+disabled = true
+
+[node name="SingleBed" type="Node3D" parent="Furniture"]
+position = Vector3(-2.10, 0, -1.26)
+metadata/footprint = Vector2(1.02, 2.06)
+metadata/label = "单人床"
+metadata/category = "bedroom"
+
+[node name="Visual" parent="Furniture/SingleBed" instance=ExtResource("15_single_bed")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/SingleBed"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/SingleBed/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "single_bed"
+display_name = "单人床"
+description = "带枕头、叠层床品和床头靠背的单人床。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/SingleBed/Collision"]
+position = Vector3(0, 0.45, 0)
+shape = SubResource("Shape_single_bed")
+
+[node name="Nightstand" type="Node3D" parent="Furniture"]
+position = Vector3(-1.26, 0, -2.02)
+metadata/footprint = Vector2(0.44, 0.39)
+metadata/label = "床头柜"
+metadata/category = "bedroom"
+
+[node name="Visual" parent="Furniture/Nightstand" instance=ExtResource("16_nightstand")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/Nightstand"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/Nightstand/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "nightstand"
+display_name = "床头柜"
+description = "带拉手和细脚的床头柜。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/Nightstand/Collision"]
+position = Vector3(0, 0.26, 0)
+shape = SubResource("Shape_nightstand")
+
+[node name="CeramicPlanter" type="Node3D" parent="Furniture"]
+position = Vector3(-2.36, 0, 1.58)
+metadata/footprint = Vector2(0.44, 0.43)
+metadata/label = "陶盆绿植"
+metadata/category = "decor"
+
+[node name="Visual" parent="Furniture/CeramicPlanter" instance=ExtResource("17_ceramic_planter")]
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/CeramicPlanter"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/CeramicPlanter/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "ceramic_planter"
+display_name = "陶盆绿植"
+description = "宽叶绿植栽在圆润的釉陶盆里。"
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/CeramicPlanter/Collision"]
+position = Vector3(0, 0.4, 0)
+shape = SubResource("Shape_ceramic_planter")
+
+[node name="Wardrobe" type="Node3D" parent="Furniture"]
+position = Vector3(2.54, 0, -0.34)
+rotation_degrees = Vector3(0, -90, 0)
+script = ExtResource("18_wardrobe_script")
+metadata/footprint = Vector2(1.40, 0.66)
+metadata/label = "滑门衣柜"
+metadata/category = "storage"
+
+[node name="Visual" type="Node3D" parent="Furniture/Wardrobe"]
+
+[node name="Carcass" parent="Furniture/Wardrobe/Visual" instance=ExtResource("19_wardrobe")]
+position = Vector3(0, 0, -0.030)
+
+[node name="RearPanel" parent="Furniture/Wardrobe/Visual" instance=ExtResource("20_wardrobe_panel")]
+position = Vector3(-0.3445, 0.08, 0.269)
+
+[node name="FrontPanel" parent="Furniture/Wardrobe/Visual" instance=ExtResource("20_wardrobe_panel")]
+position = Vector3(0.3445, 0.08, 0.309)
+
+[node name="Collision" type="StaticBody3D" parent="Furniture/Wardrobe"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Perceivable3D" type="Node" parent="Furniture/Wardrobe/Collision"]
+script = ExtResource("8_perceivable")
+entity_id = "wardrobe"
+display_name = "滑门衣柜"
+description = "有浅木滑门、隔板和挂衣杆的衣柜。"
+available_actions = Array[String](["toggle_door"])
+
+[node name="Shape" type="CollisionShape3D" parent="Furniture/Wardrobe/Collision"]
+position = Vector3(0, 1.06, 0)
+shape = SubResource("Shape_wardrobe")
+
+[node name="Cameras" type="Node3D" parent="."]
+
+[node name="Hero" type="Camera3D" parent="Cameras"]
+position = Vector3(0.35, 1.87, 2.24)
+rotation_degrees = Vector3(-17, 3, 0)
+fov = 70.0
+near = 0.05
+far = 40.0
+current = true
+cull_mask = 3
+
+[node name="Plan" type="Camera3D" parent="Cameras"]
+position = Vector3(0, 6.2, 0)
+rotation_degrees = Vector3(-90, 0, 0)
+projection = 1
+size = 5.0
+near = 0.05
+far = 20.0
+cull_mask = 1
+
+[node name="PreviewBackdrop" type="MeshInstance3D" parent="Cameras/Hero"]
+visible = false
+
+[node name="KillPlane" type="Area3D" parent="."]
+position = Vector3(0, -5.0, 0)
+collision_layer = 0
+collision_mask = 1
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="KillPlane"]
+shape = SubResource("Shape_kill")

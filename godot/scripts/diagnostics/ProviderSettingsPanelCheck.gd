@@ -28,6 +28,18 @@ func _run() -> void:
 	_expect(provider.get("_provider_api_key_input") == null, "体验页仍堆叠显示 AI Provider")
 	_expect(advanced.get("_diagnostic_bundle_button") == null, "体验页仍堆叠显示开发者诊断入口")
 
+	panel.call("_switch_settings_subcategory", "window_audio")
+	var tracks := panel.find_child("BreakfastClip",true,false) as OptionButton
+	var preview := panel.find_child("PlayBreakfast",true,false) as Button
+	var gain := panel.find_child("BreakfastGain",true,false) as HSlider
+	_expect(tracks!=null and tracks.item_count==8 and gain!=null and preview!=null,"早餐音效选择、音量和试听")
+	if preview:
+		preview.pressed.emit()
+		var voice: AudioStreamPlayer = panel.get("_general").get("_preview")
+		_expect(voice.stream!=null and voice.playing,"能试听实际早餐音效")
+		preview.pressed.emit()
+		_expect(not voice.playing,"可以停止试听")
+	panel.call("_switch_settings_subcategory", "appearance")
 	panel.call("_switch_settings_category", "advanced")
 	_expect(str(panel.get("_settings_subcategory")) == "reliability", "高级页默认二级分类错误")
 	_expect(advanced.get("_diagnostic_bundle_button") is Button, "高级可靠性页缺少脱敏诊断包入口")

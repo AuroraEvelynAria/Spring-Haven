@@ -11,6 +11,12 @@ This is an inventory of known components and review items, not an exhaustive bil
 | Lucide icon font and codepoint data: `godot/assets/fonts/lucide.ttf`, `lucide-codepoints.json` | ISC, Lucide Icons and Contributors; listed Feather-derived icons also carry MIT terms and Cole Bemis's notice. Preserve the full [upstream notices](godot/assets/fonts/LUCIDE-LICENSE.txt). The import commit `96d7593` records Lucide 1.76.0; check the actual font and map against upstream before bundling. |
 | LXGW WenKai: `LXGWWenKai-Light.ttf`, `LXGWWenKai-Medium.ttf`, `LXGWWenKai-Regular.ttf`, `LXGWWenKaiMono-Regular.ttf` in `godot/assets/fonts/` | Embedded metadata identifies SIL Open Font License 1.1 and LXGW/Klee copyright notices. Obtain and include the complete upstream OFL and applicable copyright notices for these exact faces in distributed copies; this table does not replace them. [Upstream project](https://github.com/lxgw/LxgwWenKai). |
 
+### 双人小家与室内工坊 / Shared home and indoor workshop
+
+- `godot/assets/indoor_room/overcast_soil_4k.hdr` is [Overcast Soil](https://polyhaven.com/a/overcast_soil) by Sergej Majboroda, distributed by Poly Haven under [CC0 1.0](https://polyhaven.com/license).
+- The 16 furniture models and textures in that folder were built for this project. See the [procedural generator](tools/blender_generate_indoor_room_furnishings.py) and [source manifest](godot/assets/indoor_room/furniture_sources.json) for the wardrobe shell and build details.
+- The new title illustration at `godot/assets/shared_home/morning.png` was generated with OpenAI image generation for this project. The shared home uses procedural dolls and synthesised sound effects. Optional local character models, imported audio overrides and service credentials are excluded.
+
 ## 构建与可选集成 / Build and optional integrations
 
 - **Godot Engine:** The project uses the external Godot engine; a Windows build uses a separately obtained export template. Preserve the applicable MIT license, copyright, and component notices for the actual engine and template build. The [Godot engine license page](https://godotengine.org/license/) links its license and third-party notices; this does not establish terms for the project icon below.

@@ -1,0 +1,136 @@
+{
+  "provenance": "Original furniture geometry and textures generated for Spring Haven. The generator uses procedural meshes, UV coordinates, and image synthesis. The wardrobe carcass shell is an original Atta 1.3.2beta parametric solid (short graph Spec) that passed Atta verify and is imported into the same Blender export pipeline as the STL. The assets use no external models or texture sources.",
+  "generator": "tools/blender_generate_indoor_room_furnishings.py",
+  "blender_version": "5.1.2",
+  "format": "glTF 2.0 binary with embedded PNG textures",
+  "units": "meters",
+  "axes": { "width": "X", "height": "Y", "front": "+Z" },
+  "origin": "Center of the footprint at floor level",
+  "rebuild": {
+    "atta": "Build sources/wardrobe_carcass_atta_spec.json with Atta 1.3.2beta, verify pass, then deliver formats=['stl'] to sources/",
+    "blender": "blender --background --factory-startup --disable-autoexec --threads 1 --python-exit-code 1 --python tools/blender_generate_indoor_room_furnishings.py -- --assets wardrobe_carcass wardrobe_panel open_laptop"
+  },
+  "atta_carcass": {
+    "spec": "sources/wardrobe_carcass_atta_spec.json",
+    "spec_sha256": "674bc55d800c25c4cf3d26f5d015b11b67d658e7eba4696a236de1a1469401d0",
+    "mesh": "sources/export/wardrobe_carcass_shell.stl",
+    "mesh_sha256": "7282b3f372ee4e3f354b2a6db2dfb89b0237b037059c59c6ca8bf86c2cb3e045",
+    "receipt": "sources/wardrobe_carcass_shell_manifest.json",
+    "receipt_sha256": "d4ec778a0e4112d33511e854cd37227241dcbdae755fdeba05e70b9447ddf479",
+    "verify": "pass",
+    "size_mm": [1400.0, 560.0, 2120.0],
+    "closed": true,
+    "components": 1,
+    "triangles": 234,
+    "min_wall_mm": 17.9974
+  },
+  "assets": {
+    "sofa.glb": {
+      "width_m": 2.08,
+      "depth_m": 0.92,
+      "height_m": 0.88,
+      "materials": "Oat woven upholstery, clay and olive cushions, oiled white oak"
+    },
+    "coffee_table.glb": {
+      "width_m": 0.97,
+      "depth_m": 0.65,
+      "height_m": 0.42,
+      "materials": "Oiled white oak"
+    },
+    "lounge_chair.glb": {
+      "width_m": 0.80,
+      "depth_m": 0.82,
+      "height_m": 0.85,
+      "materials": "Sage woven upholstery, oiled white oak, umber glides"
+    },
+    "floor_lamp.glb": {
+      "width_m": 0.46,
+      "depth_m": 0.46,
+      "height_m": 1.55,
+      "materials": "Natural flax and linen lining, brushed bronze, frosted warm glass",
+      "bulb_center_local_m": [0.0, 1.43, 0.0],
+      "shade_bottom_opening_y_m": 1.26
+    },
+    "sideboard.glb": {
+      "width_m": 1.45,
+      "depth_m": 0.42,
+      "height_m": 0.68,
+      "materials": "Oiled white oak, brushed bronze, umber interior"
+    },
+    "rattan_chair.glb": {
+      "width_m": 0.65,
+      "depth_m": 0.67,
+      "height_m": 0.84,
+      "materials": "Oiled white oak, open honey cane lattice, ivory cotton cushion"
+    },
+    "round_pouf.glb": {
+      "width_m": 0.52,
+      "depth_m": 0.52,
+      "height_m": 0.40,
+      "materials": "Clay woven upholstery, oat piping, umber base"
+    },
+    "round_side_table.glb": {
+      "width_m": 0.50,
+      "depth_m": 0.50,
+      "height_m": 0.52,
+      "materials": "Ivory travertine, warm walnut"
+    },
+    "writing_desk.glb": {
+      "width_m": 1.27,
+      "depth_m": 0.58,
+      "height_m": 0.76,
+      "materials": "Warm walnut, sage-painted drawer, brushed bronze"
+    },
+    "open_bookcase.glb": {
+      "width_m": 0.78,
+      "depth_m": 0.32,
+      "height_m": 1.57,
+      "materials": "Oiled white oak, ivory pages, clay, olive, blue and sage book covers, glazed ceramic"
+    },
+    "single_bed.glb": {
+      "width_m": 1.02,
+      "depth_m": 2.06,
+      "height_m": 0.90,
+      "materials": "Oiled white oak, ivory cotton, ink-blue woven wool"
+    },
+    "nightstand.glb": {
+      "width_m": 0.44,
+      "depth_m": 0.39,
+      "height_m": 0.52,
+      "materials": "Warm walnut, sage-painted drawers, brushed bronze"
+    },
+    "ceramic_planter.glb": {
+      "width_m": 0.44,
+      "depth_m": 0.43,
+      "height_m": 0.80,
+      "materials": "Blue-green glazed ceramic, granular potting soil, green and young olive leaves"
+    },
+    "wardrobe_carcass.glb": {
+      "width_m": 1.40,
+      "depth_m": 0.56,
+      "height_m": 2.12,
+      "materials": "Oiled white oak, brushed bronze rod, ivory cotton, ink-blue wool, olive, clay and sage folded clothes",
+      "composition": "Atta parametric carcass shell (sides, top, bottom, back, divider, three right-bay shelves, full-width top shelf, recessed plinth) plus Blender face frame, hanging rod and original clothes",
+      "front_opening": "Open toward +Z; the face frame front sits at local z=+0.28 and the carcass is intended to be shifted back about 0.03 m in game",
+      "atta_shell": true
+    },
+    "wardrobe_panel.glb": {
+      "width_m": 0.704,
+      "depth_m": 0.032,
+      "height_m": 1.98,
+      "materials": "Pale warm ash cabinet board, umber pocket lining, brushed bronze grip bar",
+      "composition": "Recessed-field sliding panel with a centred, non-protruding finger pull 12 mm deep at about 1.18 m",
+      "front_face": "+Z is the outward face; the same asset is symmetric and can be instanced twice",
+      "game_placement": "Panel base origins at local y=0.08 m and z=0.269/0.309 m in the wardrobe root; the carcass is shifted back 0.03 m, leaving 0.003 m at the rear panel and 0.008 m between panels"
+    },
+    "open_laptop.glb": {
+      "width_m": 0.32,
+      "depth_m": 0.23,
+      "height_m": 0.20,
+      "materials": "Warm anodized aluminium, graphite deck, graphite keycaps, original muted UI glass",
+      "composition": "Open clamshell laptop with a 13/12/12/11/7-key keyboard, touchpad, hinge barrel and an original text-free 512 x 288 emissive screen",
+      "orientation": "Screen and keyboard face +Z; the screen is at the back and the keyboard at the front",
+      "usage": "Desktop accessory for the existing writing desk"
+    }
+  }
+}

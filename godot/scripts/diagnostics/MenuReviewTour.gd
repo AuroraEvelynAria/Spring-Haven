@@ -1,6 +1,6 @@
 extends Node
 
-## 主菜单 v2「回家的门厅」评审取证:窗卡/三签/六按钮/版本行结构断言
+## 晨光绘本主菜单评审取证，涵盖首屏和打开旧窗景后的布局
 ## + 四张实机截图(明昼 idle、悬停继续、设置面板、夜话 idle),
 ## 全部 print 结构化行 MENU_REVIEW assert/shot=...,仍落 user://menu_review。
 ## 注意:--script 入口脚本先于 autoload 全局标识符注册编译——ThemeMgr
@@ -46,15 +46,22 @@ func _run() -> void:
 	get_tree().root.add_child(main_menu)
 	# 等入场动画完全落定
 	await get_tree().create_timer(3.0).timeout
-	_assert_structure(main_menu)
 	await _shot("01-haru-idle")
+	var art := main_menu.find_child("MorningIllustration",true,false) as TextureRect
+	_expect(art!=null and art.texture!=null and art.is_visible_in_tree(),"Cover.art","绘本封面")
+	_expect(main_menu.get("_window_viewport")==null,"Cover.lazy","展开前不加载 3D 窗景")
+	main_menu.call("_toggle_window")
+	await get_tree().create_timer(0.5).timeout
+	_assert_structure(main_menu)
+	main_menu.call("_toggle_window")
+	_expect(not main_menu.get("_window_card").visible,"Cover.close","收起旧窗景")
 	# 悬停观感取证:动效减法后悬停零几何,直接挂与真实悬停同款的 hover
 	# stylebox(主档 TIER_MAIN=0)拍一张,再由换肤函数还原。
 	var start_button: Button = main_menu.get("_start_button")
-	start_button.add_theme_stylebox_override("normal", main_menu.call("_menu_style", 0, true))
+	start_button.add_theme_stylebox_override("normal", main_menu.call("_menu_style", 1, true))
 	await get_tree().create_timer(0.3).timeout
 	await _shot("02-haru-hover-continue")
-	main_menu.call("_refresh_button_skin", start_button, 0)
+	main_menu.call("_refresh_button_skin", start_button, 1)
 	await get_tree().create_timer(0.3).timeout
 	# 设置面板打开态(外测者第二个高频界面)
 	var settings: Control = main_menu.get("_settings")
@@ -152,6 +159,8 @@ func _assert_structure(main_menu: Node) -> void:
 		"LifeLabButton": "团子生活实验室",
 		"CharacterStudioButton": "角色工坊",
 		"SettingsButton": "设置",
+		"SharedHomeButton": "回到双人小家",
+		"IndoorRoomButton": "室内工坊",
 	}
 	for button_name in secondary_texts:
 		var button: Button = main_menu.find_child(str(button_name), true, false) as Button
@@ -177,21 +186,21 @@ func _assert_structure(main_menu: Node) -> void:
 			"Version.anchor",
 			"版本行锚定右下角",
 		)
-	# 版面几何:窗卡左置占高,右列在窗卡右侧(1280×720 基准,容差放宽)
+	# 版面几何:目录在左，展开窗景后位于目录右侧(1280×720 基准,容差放宽)
 	if card:
 		var card_rect: Rect2 = card.get_global_rect()
 		_expect(
-			card_rect.position.x < 100.0 and card_rect.size.y > 500.0,
+			card_rect.position.x > 350.0 and card_rect.size.y > 500.0,
 			"Layout.card",
-			"窗卡左置且高幅占满",
+			"窗景占据右侧画幅",
 		)
-		var column: Control = main_menu.find_child("RightColumn", true, false)
+		var column: Control = main_menu.find_child("MorningIndex", true, false)
 		if column:
 			var column_rect: Rect2 = column.get_global_rect()
 			_expect(
-				column_rect.position.x > card_rect.end.x - 5.0,
+				column_rect.end.x <= card_rect.position.x,
 				"Layout.column",
-				"右列在窗卡右侧",
+				"目录不会遮挡窗景",
 			)
 
 

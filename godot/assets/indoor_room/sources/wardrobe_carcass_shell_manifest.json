@@ -1,0 +1,304 @@
+{
+  "schema": "atta.deliver/v3",
+  "created_at": "2026-12-03T20:19:40",
+  "model_id": "mdl_fe4ecf1bcc_2",
+  "name": "wardrobe_carcass_shell",
+  "spec": {
+    "schema": "atta.spec/v3",
+    "name": "spring_haven_wardrobe_carcass_shell",
+    "model": {
+      "kind": "graph",
+      "units": "mm",
+      "segments": 64,
+      "output": "carcass",
+      "features": [
+        {
+          "id": "side_left",
+          "op": "box",
+          "args": {
+            "size": [
+              32,
+              540,
+              2030
+            ],
+            "center": [
+              -684,
+              0,
+              1075
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "side_right",
+          "op": "box",
+          "args": {
+            "size": [
+              32,
+              540,
+              2030
+            ],
+            "center": [
+              684,
+              0,
+              1075
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "top",
+          "op": "box",
+          "args": {
+            "size": [
+              1400,
+              560,
+              40
+            ],
+            "center": [
+              0,
+              0,
+              2100
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "bottom",
+          "op": "box",
+          "args": {
+            "size": [
+              1368,
+              540,
+              28
+            ],
+            "center": [
+              0,
+              0,
+              74
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "back",
+          "op": "box",
+          "args": {
+            "size": [
+              1360,
+              18,
+              2030
+            ],
+            "center": [
+              0,
+              271,
+              1075
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "divider",
+          "op": "box",
+          "args": {
+            "size": [
+              28,
+              524,
+              2002
+            ],
+            "center": [
+              0,
+              1,
+              1089
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "shelf_low",
+          "op": "box",
+          "args": {
+            "size": [
+              660,
+              500,
+              24
+            ],
+            "center": [
+              341,
+              0,
+              650
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "shelf_mid",
+          "op": "box",
+          "args": {
+            "size": [
+              660,
+              500,
+              24
+            ],
+            "center": [
+              341,
+              0,
+              1010
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "shelf_high",
+          "op": "box",
+          "args": {
+            "size": [
+              660,
+              500,
+              24
+            ],
+            "center": [
+              341,
+              0,
+              1370
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "shelf_top",
+          "op": "box",
+          "args": {
+            "size": [
+              1360,
+              500,
+              24
+            ],
+            "center": [
+              0,
+              0,
+              1960
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "plinth",
+          "op": "box",
+          "args": {
+            "size": [
+              1340,
+              500,
+              64
+            ],
+            "center": [
+              0,
+              10,
+              32
+            ]
+          },
+          "inputs": []
+        },
+        {
+          "id": "carcass",
+          "op": "union",
+          "inputs": [
+            "side_left",
+            "side_right",
+            "top",
+            "bottom",
+            "back",
+            "divider",
+            "shelf_low",
+            "shelf_mid",
+            "shelf_high",
+            "shelf_top",
+            "plinth"
+          ],
+          "args": {}
+        }
+      ],
+      "params": {}
+    },
+    "quality": "draft",
+    "material": "wood",
+    "finish": {
+      "smooth": true,
+      "smooth_deg": 30.0,
+      "material": "wood"
+    },
+    "constraints": {
+      "bbox": {
+        "x": [
+          1399.99,
+          1400.01
+        ],
+        "y": [
+          559.99,
+          560.01
+        ],
+        "z": [
+          2119.99,
+          2120.01
+        ]
+      },
+      "closed": true,
+      "n_components": 1,
+      "volume_mm3": [
+        150000000,
+        450000000
+      ],
+      "min_wall_mm": 10
+    },
+    "assumptions": [
+      "Original Spring Haven wardrobe carcass shell; no third-party assets.",
+      "Front opening faces -Y; Blender pipeline re-orients to +Z front."
+    ]
+  },
+  "spec_hash": "073f1db448cf07c7e93de047261365447b24e05427345e928d9cc133d520f178",
+  "mesh_hash": "fe4ecf1bccdd069c7f1ce38163615dfee88640c36ed2fd2bd78d216b161349db",
+  "units": "mm",
+  "material": "wood",
+  "finish": {
+    "smooth": true,
+    "smooth_angle_deg": 30.0,
+    "bevel": {
+      "width": 0.0,
+      "segments": 0,
+      "angle_deg": 40.0
+    },
+    "material": "wood",
+    "extra": {
+      "extra": {}
+    }
+  },
+  "params": {},
+  "assumptions": [
+    "Original Spring Haven wardrobe carcass shell; no third-party assets.",
+    "Front opening faces -Y; Blender pipeline re-orients to +Z front."
+  ],
+  "verify": {
+    "verdict": "pass",
+    "score": 1.0,
+    "level": "standard",
+    "checks": 16,
+    "issues": []
+  },
+  "files": [
+    {
+      "format": "stl",
+      "path": "godot/assets/indoor_room/sources/export/wardrobe_carcass_shell.stl",
+      "exact": false,
+      "ok": true,
+      "bytes": 11784,
+      "sha256": "7282b3f372ee4e3f354b2a6db2dfb89b0237b037059c59c6ca8bf86c2cb3e045"
+    }
+  ],
+  "errors": [],
+  "exact": false,
+  "backend": "mesh",
+  "brep": null,
+  "note": "GLB/OBJ/STL are tessellated derivatives; STEP is an analytic B-rep for the supported graph subset, while the verdict still comes from the mesh verify receipt; the spec rebuilds the scene",
+  "method": "atta.deliver/v3",
+  "delivered_copy": "Repository-relative copy; absolute user workspace paths and the external verify receipt location were removed. Hashes and pass facts are unchanged."
+}

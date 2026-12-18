@@ -17,7 +17,7 @@ static func style(background: Color, border: Color, radius: int, margin: int) ->
 static func section_label(text: String, data: Dictionary) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 11)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", Color(data.text, 0.84))
 	return label
 
