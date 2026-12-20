@@ -12,6 +12,7 @@
     <img src="https://img.shields.io/badge/engine-Godot_4.7-478CBF?style=flat-square&logo=godotengine" alt="Engine"/>
     <img src="https://img.shields.io/badge/language-Python_3.11-3776AB?style=flat-square&logo=python" alt="Language"/>
     <a href="#-license"><img src="https://img.shields.io/badge/code_license-AGPL--3.0--or--later-8B8B8B?style=flat-square" alt="Code license: AGPL-3.0-or-later"/></a>
+    <a href="https://github.com/delip/declauded"><img src="https://raw.githubusercontent.com/delip/declauded/main/svg/declauded-flat-square.svg" alt="declauded" height="20"/></a>
     <img src="https://img.shields.io/badge/adult_content-none-4CAF50?style=flat-square" alt="No Adult Content"/>
     <a href="https://deepwiki.com/AuroraEvelynAria/Spring-Haven"><img src="https://img.shields.io/badge/Ask-DeepWiki-6E56CF?style=flat-square" alt="Ask DeepWiki"/></a>
   </p>
@@ -23,6 +24,7 @@
     <a href="#-architecture">Architecture</a> •
     <a href="#-roadmap">Roadmap</a> •
     <a href="#-getting-started">Getting Started</a> •
+    <a href="NO-CLAUDE.md">No Claude</a> •
     <a href="README.zh-CN.md">中文</a>
   </p>
 </div>
@@ -191,6 +193,10 @@ The first-party Godot client, Companion Core, and Heartloom software in this tre
 Previously granted [MIT](LICENSE-MIT) permissions, including those for `v0.6.0`, remain valid. See the [license scope and migration notes](LICENSE-CHANGE.md) for details.
 
 Project-owned standalone assets already offered under CC BY-NC 4.0 keep those terms. Third-party materials retain their own licenses; see the [third-party notices](THIRD-PARTY-NOTICES.md) before redistributing assets. The code license does not grant commercial rights to separately licensed assets.
+
+## No Claude · Repository policy
+
+**Our [repository policy](NO-CLAUDE.md) prohibits everyone from using Anthropic models, agents, or crawlers when collaborating on this repository.** This includes individuals using Claude, Claude Code, or third-party tools that route work to Anthropic models. We reject contributions prepared with their assistance. See [AGENTS.md](AGENTS.md) and the [contribution guide](CONTRIBUTING.md). The policy adds no conditions to the AGPL.
 
 ---
 

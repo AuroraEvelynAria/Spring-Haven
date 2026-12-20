@@ -4,6 +4,12 @@ Open an issue first for architectural changes. Keep pull requests focused, follo
 
 架构改动请先开 Issue。PR 尽量只处理一个主题，遵循现有 Python 或 GDScript 风格，并运行相关测试。不要把真实存档、聊天记录、知识库、密钥或本地素材放入提交。
 
+## No Claude · Repository policy / 仓库规则
+
+Do not use Claude, Claude Code, or other Anthropic models or agents when contributing to this repository, including through third-party tools. Maintainers reject contributions prepared with their assistance, including issues and reviews. Check the [No Claude policy](NO-CLAUDE.md) before starting.
+
+向本仓库贡献时，禁止使用 Claude、Claude Code 或其他 Anthropic 模型及智能体，包括通过第三方工具间接使用。维护者拒收由这些工具协助完成的贡献，包括 Issue 和评审意见。开始前请阅读 [No Claude 仓库规则](NO-CLAUDE.md)。
+
 ## Contribution license / 贡献许可
 
 By submitting an original contribution for inclusion, you offer it under the license applicable to the material you are contributing to: **`AGPL-3.0-or-later` for first-party software**. See [LICENSE-CHANGE.md](LICENSE-CHANGE.md) for separate terms on documentation and assets. If a path mixes licenses or you are unsure which terms apply, discuss it before submitting. For third-party material, identify the source, version, license, and redistribution terms in the PR and preserve the original notices. Do not submit material you do not have the right to contribute.
