@@ -13,6 +13,7 @@
     <img src="https://img.shields.io/badge/引擎-Godot_4.7-478CBF?style=flat-square&logo=godotengine" alt="引擎"/>
     <img src="https://img.shields.io/badge/语言-Python_3.11-3776AB?style=flat-square&logo=python" alt="语言"/>
     <a href="#-许可证"><img src="https://img.shields.io/badge/code_license-AGPL--3.0--or--later-8B8B8B?style=flat-square" alt="代码许可：AGPL-3.0-or-later"/></a>
+    <a href="https://github.com/delip/declauded"><img src="https://raw.githubusercontent.com/delip/declauded/main/svg/declauded-flat-square.svg" alt="declauded" height="20"/></a>
     <img src="https://img.shields.io/badge/无成人内容-是-4CAF50?style=flat-square" alt="无成人内容"/>
     <img src="https://img.shields.io/badge/版本-v0.6.0-2E7D32?style=flat-square" alt="版本"/>
     <a href="https://deepwiki.com/AuroraEvelynAria/Spring-Haven"><img src="https://img.shields.io/badge/Ask-DeepWiki-6E56CF?style=flat-square" alt="Ask DeepWiki"/></a>
@@ -24,6 +25,7 @@
     <a href="#-架构设计">架构</a> •
     <a href="#-路线图">路线图</a> •
     <a href="#-快速开始">快速开始</a> •
+    <a href="NO-CLAUDE.md">No Claude 规则</a> •
     <a href="README.md">English</a>
   </p>
 </div>
@@ -290,6 +292,10 @@ py -3.11 -m venv .venv
 `v0.6.0` 等旧版本已经授予的 [MIT](LICENSE-MIT) 权利保持有效，具体适用范围见[许可证迁移说明](LICENSE-CHANGE.md)。
 
 原以 CC BY-NC 4.0 提供的项目自有独立素材维持原条款。第三方材料保留各自许可，分发素材前请查阅[第三方许可清单](THIRD-PARTY-NOTICES.md)。代码的商用许可不延伸到单独授权的素材。
+
+## No Claude · 仓库规则
+
+**根据[仓库规则](NO-CLAUDE.md)，任何人参与本仓库协作时都不得使用 Anthropic 的模型、智能体或爬虫。** 个人使用 Claude、Claude Code 或通过第三方工具调用 Anthropic 模型参与协作也在禁止范围内。维护者拒收由这些工具生成或协助完成的贡献。详见[智能体指令](AGENTS.md)和[贡献指南](CONTRIBUTING.md)。本规则不向 AGPL 添加许可条件。
 
 ---
 
