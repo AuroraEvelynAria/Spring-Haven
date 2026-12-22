@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled;
+instance uniform float wall_opacity = 1.0;
 
 // 书里的河与桥，印在床头的木版画上。
 void fragment() {
@@ -24,4 +25,5 @@ void fragment() {
 	if (abs(p.x - 0.5) > 0.44 || abs(p.y - 0.5) > 0.425) ink = vec3(0.96, 0.91, 0.8);
 	ALBEDO = OUTPUT_IS_SRGB ? ink : pow(ink, vec3(2.2));
 	ROUGHNESS = 1.0;
+	ALPHA = PROJECTION_MATRIX[3][3] > 0.5 ? wall_opacity : 1.0;
 }

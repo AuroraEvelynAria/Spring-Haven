@@ -202,6 +202,7 @@ func _build_tools() -> void:
 	_tool(daily,"list-checks","家务簿   U",_home.notebook.bind(4))
 	_tool(daily,"refrigerator","打开冰箱   I",_home.pantry.open)
 	_move_table = _tool(daily,"move","移动桌椅   M",_home.change_layout)
+	_tool(daily,"smartphone","她们的手机   O",_home.mobile.open)
 	_switches = _section("房间灯光")
 	for i in 4:
 		var light := _tool(_switches,"lightbulb",Plan.ROOMS[i],_home.toggle_light.bind(i),true)
@@ -217,7 +218,7 @@ func _build_tools() -> void:
 	clean.tooltip_text = "再按 F9、Esc 或点鼠标右键恢复界面"
 	_tool(view,"log-out","返回菜单" if _home.closed.get_connections().is_empty() else "返回工坊",_home.leave)
 	var hint := Label.new()
-	hint.text = "拖动平移    滚轮缩放    右键回全屋"
+	hint.text = "左键平移   中键环绕   双击中键回正\n滚轮缩放   右键回全屋"
 	hint.add_theme_color_override("font_color",Ink.SOFT)
 	hint.add_theme_font_override("font",Ink.Pen)
 	hint.add_theme_font_size_override("font_size",14)
@@ -507,7 +508,7 @@ func refresh(delta: float) -> void:
 		time = "晨光"
 	if _home.night_skip():
 		time = "熟睡中  ×7"
-	_story.visible = (life.episode!="" and life._shared>=0 or life.quiet_title!="") and not life.paused
+	_story.visible = ((life.episode!="" or life.reminiscence.id!="") and life._shared>=0 or life.quiet_title!="") and not life.paused
 	if _note.visible:
 		_story.visible = false
 	if life.chores.active() and not life.paused:
@@ -516,6 +517,8 @@ func refresh(delta: float) -> void:
 	elif life.sharing!="" and not life.paused:
 		_story.visible = true
 		_story.text = "你不在的时候   /   "+life.Stories.BOOK[life.sharing].title+"     ·     N  重读"
+	elif _story.visible and life.reminiscence.id!="":
+		_story.text = "想起第 %d 天   /   %s"%[life.reminiscence.day,life.memory.stories.recollection_title(life.reminiscence.id)]
 	elif _story.visible and life.quiet_title!="":
 		_story.text = "悄悄做的小事   /   "+life.quiet_title
 	elif _story.visible:

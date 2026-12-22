@@ -84,19 +84,20 @@ func _run() -> void:
 		water = water+1.0/30.0 if h.plan.faucet.visible else 0.0
 		if water>16.0:
 			invalid = true
-		if not h.memory.aside.is_empty() and h.memory.aside[2]>0:
+		if h.memory.asides.any(func(row):return row[2]>0):
 			heard_aside = true
 		if h.breakfast._left_on_table and h.breakfast._saucer.visible and h.breakfast.seated==[true,true]:
 			saw_favor = true
 		if h.memory.day!=day:
 			day = h.memory.day
-			print("DAY ",day," pages=",house.novel_page," meetings=",life.meetings_finished," routes=",life.failures," nodes=",get_node_count()-initial_nodes," seen=",saw.keys())
+			print("DAY ",day," asides=",h.memory.asides," pages=",house.novel_page," meetings=",life.meetings_finished," routes=",life.failures," nodes=",get_node_count()-initial_nodes," seen=",saw.keys())
 			if day>=days+1:
 				break
 	_check(day==days+1 and life.meetings_finished>=10,"连续无人旁观跨天")
 	if seed_value==824:
 		_check(saw_favor,"没有邀请也能记住口味、给对方留一小碟")
 		print("FAVORS ",h.memory.favors)
+		_check(h.memory.asides.size()>=2,"无人旁观也能同时记得不同场合的事")
 		_check(heard_aside,"没有玩家邀请也能聊到几天前的原话")
 	print("PERSONAL_PLANS ",plans_seen," helped=",changed," preferences=",h.memory.habits.interests)
 	_check(not plans_seen[0].is_empty() and not plans_seen[1].is_empty(),"两人都实际完成过个人计划")

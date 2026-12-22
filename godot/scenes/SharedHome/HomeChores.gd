@@ -118,6 +118,7 @@ func tick(delta: float) -> void:
 	if seconds< (5.3 if job in ["wash","novel"] else 4.0):
 		return
 	var story: String = m.house.finish(job,m.day,m.hour,helped)
+	m.stories.activity(("help_" if helped else "chore_")+job,m.day)
 	m.habits.after_chore(job,m.hour)
 	_plan.house.sync(m.house)
 	if story!="" and not m.stories.seen.has(story):
@@ -166,13 +167,17 @@ func animate(delta: float) -> void:
 		props.working(job,seconds,helped,doll)
 	props.bundle.visible = (job=="air" and _leg=="bloom" and seconds<2.8) or (job=="gather" and seconds>1.8)
 	if props.bundle.visible:
-		props.bundle.global_transform = Transform3D(doll.global_basis.orthonormalized(),doll.to_global(Vector3(0,1.09,0.455)))
+		props.bundle.global_transform = Transform3D(doll.global_basis.orthonormalized(),doll.to_global(Vector3(0,1.15,0.483)))
+		doll.support(props.bundle,Vector3(0.172,-0.074,-0.074))
 	props.broom.visible = job=="sweep" and not _life.moving[worker]
 	if props.broom.visible:
 		var angle := sin(seconds*6.0)
-		var at := doll.to_global(Vector3(0.21*angle,0,0.43))
+		var at := doll.to_global(Vector3(0.182*angle,0,0.31))
 		at.y = 0.012
 		props.broom.global_transform = Transform3D(doll.global_basis.orthonormalized()*Basis(Vector3.BACK,angle*0.16),at)
+		for i in 2:
+			var grip: Vector3 = props.broom.to_global(Vector3(0,0.846+i*0.171,0))
+			doll.reach_to(i,grip,1.0)
 
 
 # 收杯途中中断，恢复到最后一个已完成的状态。杯子始终只有同一对。
@@ -197,10 +202,10 @@ func _dry_spot(i: int) -> Vector3:
 func _move_cups(doll: Node3D) -> void:
 	if _leg=="east":
 		var bend := smoothstep(0.0,0.57,seconds)*(1.0-smoothstep(1.04,1.65,seconds))
-		doll.work_at(Vector3(-2.78,-0.16,2.10),Vector3(-3.33,0.5,2.10),bend)
+		doll.work_at(Vector3(-2.666,0,2.10),Vector3(-3.33,0.5,2.10),bend,0.85)
 	else:
 		var lean := smoothstep(0.0,0.6,seconds)*(1.0-smoothstep(3.46,4.0,seconds))
-		doll.work_at(Vector3(5.35,0.0,2.23),Vector3(5.92,1.0,2.23),lean)
+		doll.work_at(Vector3(5.27,0.0,2.23),Vector3(5.92,1.0,2.23),lean)
 	for i in 2:
 		var cup := _plan.cups[i]
 		var hand: Vector3 = doll.cup_grip(i)
@@ -211,7 +216,8 @@ func _move_cups(doll: Node3D) -> void:
 				slide += Vector3(0.26,0,-0.09)*smoothstep(0.38,0.68,seconds)
 			cup.position = slide.lerp(hand,lift)
 			cup.position.y += 0.09*sin(lift*PI)
-			doll.reach_to(i,cup.position+Vector3.UP*0.075,smoothstep(0.08,0.52,seconds)*(1.0-lift))
+			var grip := cup.position+Vector3(0.086,0.066,0)
+			doll.reach_to(i,grip,smoothstep(0.08,0.52,seconds)*(1.0-smoothstep(0.73,1.0,lift)))
 			continue
 		var rinse := smoothstep(0.08,0.67,seconds)
 		var t := seconds-1.18*i
@@ -221,4 +227,5 @@ func _move_cups(doll: Node3D) -> void:
 		cup.position = hand.lerp(at,rinse).lerp(_dry_spot(i),dry)
 		cup.position.y += 0.16*sin(dry*PI)
 		cup.rotation.x = PI*dry+under*sin(t*7.5)*0.29
-		doll.reach_to(i,cup.position+Vector3.UP*(0.075-0.14*dry),rinse*(1.0-smoothstep(0.78,1.0,dry)))
+		var grip := cup.to_global(Vector3(-0.095,0.07,0))
+		doll.reach_to(i,grip,rinse*(1.0-smoothstep(0.82,1.0,dry)))

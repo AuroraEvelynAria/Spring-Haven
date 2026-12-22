@@ -485,6 +485,8 @@ func _stories(page: Control) -> void:
 	else:
 		_text(page,"小玲  &  小奈     ·     "+stories.stage(),20,GREEN)
 		_text(page,stories.detail(),16)
+		if not stories.revisited.is_empty() or not stories.associations.is_empty():
+			_text(page,stories.last_recollection(),16,GREEN)
 		for item in _memory.favors:
 			if item[2]>0:
 				_text(page,"第 %d 天的早餐  ·  %s" % [item[2],Memory.FAVORS[item[0]][1]],16,ROSE)

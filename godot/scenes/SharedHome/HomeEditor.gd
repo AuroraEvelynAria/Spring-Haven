@@ -206,7 +206,7 @@ func dye(shade: int) -> void:
 func begin() -> void:
 	if visible or not _home.life.ready_to_live:
 		return
-	if _home.breakfast.active() or _home.together.active() or _home.life.meeting=="meal":
+	if _home.breakfast.active() or _home.together.active() or _home.life.meeting in ["meal","album"]:
 		_home.hud.notice("等这次活动结束，再按 Z 搬家具吧")
 		return
 	_back_to_player = _home.player!=null
@@ -233,6 +233,7 @@ func _frame_room() -> void:
 	var scale := minf((size.x-366.0)/12.8,(size.y-62.0)/9.62)
 	_camera.size = size.y/scale
 	var target := Vector3(-157.0/scale,0.6,-0.075)
+	_camera.cull_mask = _home.plan.fade_walls(Vector3.BACK)
 	_camera.position = target+Vector3(0,16,3.9)
 	_camera.look_at(target)
 	queue_redraw()

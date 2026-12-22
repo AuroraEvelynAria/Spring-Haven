@@ -12,6 +12,7 @@ signal health_changed(active: bool, message: String)
 signal memory_status_changed(status: Dictionary)
 signal mood_updated(role_id: String, mood: Dictionary)
 
+const Profiles := preload("res://scripts/domain/ResidentProfiles.gd")
 const DEFAULT_CORE_BASE_URL := "http://127.0.0.1:18340"
 const HEALTH_TIMEOUT_SECONDS := 5.0
 const CHAT_TIMEOUT_SECONDS := 95.0
@@ -215,7 +216,7 @@ func send_chat(
 		"history": history,
 		"context": legacy_context,
 		"event_type": event_type,
-		"state": state,
+		"state": Profiles.with_voice(character,state),
 		"timeout": request_timeout
 	}
 	_pending_requests[request_id] = {
@@ -274,10 +275,18 @@ func orchestrate_chat(
 			"history": history,
 			"event_type": event_type,
 			"state": state,
-			"state_by_role": state_by_role,
+			"state_by_role": _studio_states(state_by_role,roles),
 		},
 		CHAT_TIMEOUT_SECONDS * maxf(1.0, float(roles.size()))
 	)
+
+func _studio_states(source: Dictionary, recipients: Array = CHARACTERS) -> Dictionary:
+	var result := source.duplicate()
+	for role in recipients:
+		var fields: Dictionary = Profiles.with_voice(role,source.get(role,{}))
+		if not fields.is_empty():
+			result[role] = fields
+	return result
 
 func retry_request(request_id: String) -> bool:
 	if not _pending_requests.has(request_id):
@@ -317,7 +326,16 @@ func reset_session(save_id: String = "") -> Dictionary:
 func home_dialogue(scene: Dictionary) -> Dictionary:
 	if not is_active():
 		return {"reason":"offline"}
-	var response := await _request_json(HTTPClient.METHOD_POST, _url("/home/dialogue"),scene,22.0)
+	var body := scene.duplicate()
+	var profiles := {}
+	for role in ["ling","nai"]:
+		var fields := Profiles.voice(role)
+		fields.erase("address") # 两位住户私下交谈，不需要玩家的称呼。
+		if not fields.is_empty():
+			profiles[role] = fields
+	if not profiles.is_empty():
+		body.profiles = profiles
+	var response := await _request_json(HTTPClient.METHOD_POST, _url("/home/dialogue"),body,22.0)
 	var data = response.get("data")
 	if response.get("ok",false) and data is Dictionary:
 		return data
@@ -329,7 +347,20 @@ func store_home_events(journey: String, events: Array) -> bool:
 		return false
 	var response := await _request_json(HTTPClient.METHOD_POST,_url("/home/memories"),
 		{"save_id":journey,"events":events},HEALTH_TIMEOUT_SECONDS)
-	return response.get("ok",false) and response.get("data") is Dictionary and response.data.has("written")
+	if journey!=_save_id or not response.get("ok",false) or not response.get("data") is Dictionary:
+		return false
+	var count = response.data.get("written")
+	# 每个事件最多两条视角记忆。重试时服务端已经写过，返回零也有效。
+	return (count is int or count is float) and count>=0 and count<=2*events.size() and count==int(count)
+
+
+func home_recollection(journey: String, day: int, topic: String) -> bool:
+	if not is_active() or journey!=_save_id or not _is_valid_save_id(journey):
+		return false
+	var response := await _request_json(HTTPClient.METHOD_POST,_url("/home/recollection"),
+		{"save_id":journey,"day":day,"topic":topic},HEALTH_TIMEOUT_SECONDS)
+	return journey==_save_id and response.get("ok",false) and response.get("data") is Dictionary \
+		and response.data.get("allowed")==true
 
 
 func get_provider_status() -> Dictionary:

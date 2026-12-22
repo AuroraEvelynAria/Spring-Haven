@@ -18,6 +18,7 @@ class FakeCore extends RefCounted:
 	var calls := []
 	var writes := []
 	var hold := false
+	var accept := true
 	var reply := {"reason":"ok","lines":["你听，茶壶在哼歌。","那我拿勺子给它打拍子。"],
 		"sources":["primary","go"],"tokens":51,"attempts":3}
 
@@ -35,7 +36,9 @@ class FakeCore extends RefCounted:
 
 	func store_home_events(save: String, events: Array) -> bool:
 		writes.append([save,events])
-		return true
+		if hold:
+			await release
+		return accept
 
 
 func _initialize() -> void:
@@ -125,7 +128,7 @@ func _unit() -> void:
 	core.slot = "demo-A"
 	d.sync_memories()
 	d.sync_memories()
-	_check(core.writes==[["demo-A",[[2,"leafmark"]]]] and d.synced,"只同步已完成的白名单事件")
+	_check(core.writes==[["demo-A",[[1,"packed"],[2,"leafmark"]]]] and d.synced,"留饭和书签按实际日期入档")
 	var reopened := Memory.new()
 	reopened.open(path)
 	d.setup(reopened,core,core.slot)
@@ -137,6 +140,78 @@ func _unit() -> void:
 	d.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
+
+
+func _offline_memory_check() -> void:
+	var m := Memory.new()
+	m.open(path)
+	var core := FakeCore.new()
+	var d := Dialogue.new()
+	d.setup(m,core,core.slot)
+	for day in range(1,41):
+		m.day = day
+		m.stories.complete("leafmark",day,9.0)
+		m.stories.complete("leafmark",day,9.5)
+		m.stories.complete("packed",day,10.0)
+	_check(m.stories.history.size()==32 and m.save(),"手账翻篇不丢积压的心织记录")
+	var old = JSON.parse_string(FileAccess.get_file_as_string(path))
+	old.stories.erase("pending_days")
+	var legacy := Memory.new()
+	old.stories.history = [[40,600,"packed"]]
+	_check(legacy.stories.restore(old.stories,40,legacy._integer) and legacy.stories.memory_batch().size()==2 and legacy.stories.memory_batch().has([40,"packed"]) and legacy.stories.memory_batch().has([40,"leafmark"]),"旧档缺少队列时只找回确切的最后一天")
+	var reopened := Memory.new()
+	reopened.open(path)
+	d.setup(reopened,core,core.slot)
+	core.accept = false
+	d.sync_memories()
+	_check(not d.synced and reopened.synced_days.is_empty() and core.writes[0][1].size()==32,"核心拒绝时保留整批")
+	core.accept = true
+	core.hold = true
+	d.sync_memories()
+	core.slot = "demo-B"
+	d.setup(legacy,core,core.slot)
+	core.release.emit()
+	_check(legacy.synced_days.is_empty() and reopened.synced_days.is_empty(),"迟到的确认不写入另一段旅程")
+	core.slot = "demo-A"
+	d.setup(reopened,core,core.slot)
+	core.hold = false
+	d.sync_memories()
+	_check(core.writes[0]==core.writes[-1] and not d.synced and reopened.synced_days.leafmark==16,"按日期从早到晚确认，不跳过旧日")
+	var tail := Memory.new()
+	tail.open(path)
+	d.setup(tail,core,core.slot)
+	d.sync_memories()
+	_check(not d.synced and tail.synced_days.packed==32,"重启后从第十七天开始")
+	d.sync_memories()
+	_check(core.writes[-1][1].size()==16 and core.writes[-1][1][0][0]==33 and d.synced,"第三批只发送剩下的八天")
+	core.hold = true
+	tail.stories.complete("found",40,12.0)
+	d.sync_memories()
+	tail.stories.complete("jam",40,13.0)
+	core.release.emit()
+	_check(not d.synced and tail.stories.memory_batch()==[[40,"jam"]],"请求途中完成的新故事留到下一批")
+	core.hold = false
+	# 模拟存档写入被拒绝，核心的成功确认不能使本地提前丢掉事件。
+	tail._path = path+"/blocked.json"
+	d.sync_memories()
+	_check(not d.synced and tail.stories.memory_batch()==[[40,"jam"]] and not tail.synced_days.has("jam"),"存档失败后回滚队列和日期")
+	tail._path = path
+	d.sync_memories()
+	_check(d.synced and tail.stories.pending_days.is_empty(),"全部确认后才标已同步")
+	for day in range(41,110):
+		tail.day = day
+		for id in tail.stories.BOOK:
+			tail.stories.complete(id,day,9.0)
+		for id in tail.stories.ACTIVITIES:
+			tail.stories.activity(id,day)
+	_check(tail.stories.pending_days.jam.size()==64 and tail.stories.pending_days.jam.front()==46 and tail.save(),"已同步首次经历，保留最近 64 天")
+	_check(tail.stories.pending_days.bell.front()==41 and tail.stories.pending_days.bell[1]==47,"未同步的信物保留初次经历和最近 63 天")
+	var bounded := Memory.new()
+	bounded.open(path)
+	_check(bounded.day==109 and bounded.stories.pending_days==tail.stories.pending_days,"满队列重载不丢日期")
+	d.free()
+	for suffix in ["",".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 
 
 func _morning(plate: String, shots: bool) -> void:
@@ -201,6 +276,8 @@ func _aside_check() -> void:
 	var moods := ["自在","开心"]
 	for key in Phrases.ASIDES:
 		var data: Array = Phrases.ASIDES[key]
+		var other_pair: Array = Phrases.OTHER_TAKES[key]
+		_check(data[2] in other_pair[0][0] and data[2] in other_pair[1][0],"离线换说法也能记住 "+key)
 		_check(data[2] in data[3][0] and data[2] in data[4][0],"原话一致 "+key)
 	var key := d.plan_aside("cups")
 	_check(key=="rinse" and d.opens_aside(key)==1,"小奈先抢着洗杯子")
@@ -227,11 +304,11 @@ func _aside_check() -> void:
 	loaded.day = 2
 	_check(d.plan_aside("tea")=="","隔天先聊点别的")
 	loaded.day = 4
-	_check(d.recent_topic("meal")=="meal" and d.plan_aside("meal")==key and d.opens_aside(key)==0,"重载第三天后由听到的人开口")
+	_check(d.plan_aside("meal")!=key and d.plan_aside("tea")==key and d.opens_aside(key)==0,"重载第三天后由听到的人开口")
 	d._last = -d.COOLDOWN_MS
 	core.reply = {"reason":"timeout"}
-	d.prepare("meal","gold","meal",0,moods,key)
-	pair = d.resolve("meal")
+	d.prepare("tea","gold","tea",0,moods,key)
+	pair = d.resolve("tea")
 	_check(core.calls[-1].days_ago==3 and core.calls[-1].first=="ling" and "收尾归我" in pair[0],"请求换人，断网也能提起同一句话")
 	for i in 2:
 		d.mark(i)
@@ -241,16 +318,80 @@ func _aside_check() -> void:
 	d.setup(other,core,"another")
 	_check(d.plan_aside("tea")!=key,"不同旅程隔离")
 	other.day = 8
-	other.aside = [key,1,0]
+	other.asides = [[key,1,0]]
 	_check(d.plan_aside("window")!=key,"旧话题过期")
 	d.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 
 
+func _many_memories() -> void:
+	_check(Home.Life.reply_delay("要吗？",1)<Home.Life.reply_delay("要吗？",0),"小奈接短问句更快")
+	_check(Home.Life.reply_delay("你把那一整块都留给我啦？",0)>Home.Life.reply_delay("要吗？",0),"长句多留些阅读时间")
+	var m := Memory.new()
+	m.open(path)
+	var d := Dialogue.new()
+	var core := FakeCore.new()
+	d.setup(m,core,core.slot)
+	d.enabled = true
+	# No directed aside. The opening and the reply each contain one detail.
+	core.reply.lines = ["借我这杯茶暖手。","你闻闻，好像烤栗子呀。"]
+	_talk(d)
+	var pair := d.resolve("tea")
+	d.mark(0)
+	d.heard(0,pair[0])
+	_check(m.asides.is_empty(),"半句不存")
+	d.mark(1)
+	d.heard(1,pair[1])
+	_check(m.aside_row("palms")==["palms",1,0] and m.aside_row("chestnut")==["chestnut",1,0],"普通闲聊和接话都能带来回忆")
+	_check(not m.remember_aside("palms") and not m.remember_aside("foreign"),"不重复登记，不接收自定义文本")
+	var saved := FileAccess.get_file_as_string(path)
+	_check(not saved.contains("暖手") and not saved.contains("烤栗子"),"不写聊天内容")
+	var old := Memory.new()
+	old.open(path)
+	_check(old.asides==m.asides and old.voices==m.voices,"记住多件事和说法摘要")
+	d.setup(old,core,core.slot)
+	core.reply.lines = ["小奈，借我这杯茶暖手呀！","那我给你换一杯热的。"]
+	_talk(d)
+	_check(d.reason=="repeat","加称呼和语气词也识别为重复")
+	old.day = 2
+	_check(old.remember_aside("boat"),"可以接着记住另一个场景")
+	old.day = 3
+	_check(d.recall_key("meal")=="" and d.recall_key("window")=="","场景不合适或还太早")
+	var key := d.recall_key("tea")
+	_check(key=="chestnut" and d.opens_aside(key)==0,"轮到听到栗子比喻的小玲开口")
+	d._last = -d.COOLDOWN_MS
+	core.reply.lines = ["今天你还能闻见烤栗子吗？","得让我再闻一下。"]
+	d.prepare("tea","gold","tea",0,["自在","开心"],key)
+	pair = d.resolve("tea")
+	_check(core.calls[-1].days_ago==2 and core.calls[-1].aside==key and not JSON.stringify(core.calls[-1]).contains("暖手"),"只带选中的旧事")
+	for i in 2:
+		d.mark(i)
+		d.heard(i,pair[i])
+	_check(old.aside_row("chestnut")[2]==3 and old.aside_row("palms")[2]==0 and d.recall_key()=="","只结算本次，今天不再翻旧账")
+	old.day = 4
+	_check(d.recall_key("window")=="boat" and d.recall_key("tea")=="palms" and d.recall_key()=="palms","按场合挑选，自主相聚先顾旧话")
+	old.day = 9
+	_check(d.recall_key()=="","过期不追问")
+	old._restore_asides({"aside":["corner",6,0]})
+	_check(old.asides==[["corner",6,0]],"旧版单条自动转入")
+	old._restore_asides({"asides":[["corner",6,8],["corner",7,0],["bad",7,0],["lamp",9,7],["rain",10,0],false]})
+	_check(old.asides==[["corner",6,8]],"逐条过滤未来、重复、非法日期和未知编号")
+	for id in Phrases.ASIDES:
+		old.remember_aside(id)
+	_check(old.asides.size()==Memory.ASIDE_LIMIT,"记录条数有上限")
+	_check(Phrases.overheard("tea",0,"我说，烤栗子。")=="" and Phrases.overheard("tea",1,"你说烤栗子？")=="","不把对方的比喻据为己有")
+	d.free()
+	for suffix in ["",".bak"]:
+		if FileAccess.file_exists(path+suffix):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
+
+
 func _run() -> void:
 	_unit()
+	_offline_memory_check()
 	_aside_check()
+	_many_memories()
 	for plate in ["found","left","snack"]:
 		await _morning(plate,"--shots" in OS.get_cmdline_user_args())
 	print("HOME_DIALOGUE_CHECK checks=%d failures=%d"%[checks,errors])

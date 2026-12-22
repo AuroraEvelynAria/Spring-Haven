@@ -16,6 +16,7 @@ const PAGES := [
 	"我翻过车票，在那行字下面添了两个字。到家。",
 ]
 const LIMIT := 12
+const MAX_SAVE_BYTES := 96 * 1024 # 每类最多 64 个待同步日期，兼容原 v6 手记。
 const Catalog := preload("res://scenes/SharedHome/HomeCatalog.gd")
 const Away := preload("res://scenes/SharedHome/HomeAway.gd")
 const Household := preload("res://scenes/SharedHome/HomeHousehold.gd")
@@ -26,6 +27,10 @@ var away := Away.new()
 var furniture := {}
 var stories := preload("res://scenes/SharedHome/HomeStories.gd").new()
 var day := 1
+var photo_day := 0
+var last_photographer := 1
+var viewed_photos := [0,0]
+var photo_history := [[],[]]
 var hour := 17.4
 var flavour := -1
 var page := 0
@@ -39,7 +44,12 @@ var spoken: Array = []
 var angles := 0
 const Phrases := preload("res://scenes/SharedHome/HomePhrases.gd")
 # [片段编号，第一次说起的日期，再次提起的日期（0 为尚未提起）]
-var aside: Array = []
+const ASIDE_LIMIT := 8
+var asides: Array = []
+var voices: Array = []
+var aside: Array:
+	get:
+		return asides.front() if not asides.is_empty() else []
 # [偏好编号，听见的日期，实际递过去的日期]。保留最近几次，不存原始台词。
 const FAVORS := {
 	"crisp":[1,"小玲把最脆的焦边留给了小奈。","焦边归我"],
@@ -83,7 +93,7 @@ func _integer(v: Variant, lo: int, hi: int) -> bool:
 
 func _read(path: String) -> bool:
 	var f := FileAccess.open(path,FileAccess.READ)
-	if not f or f.get_length()>16384:
+	if not f or f.get_length()>MAX_SAVE_BYTES:
 		return false
 	var json := JSON.new()
 	if json.parse(f.get_as_text())!=OK or not json.data is Dictionary:
@@ -143,6 +153,21 @@ func _read(path: String) -> bool:
 	for key in furniture:
 		furniture[key] = furniture[key].map(func(n): return int(n))
 	day = int(data.day)
+	var shared = data.get("photo_moment",[])
+	if shared is Array and shared.size()==4 and _integer(shared[0],1,day) and _integer(shared[1],0,1) \
+			and _integer(shared[2],0,999999999) and _integer(shared[3],0,999999999):
+		photo_day = int(shared[0])
+		last_photographer = int(shared[1])
+		viewed_photos = [int(shared[2]),int(shared[3])]
+		var history = data.get("photo_history",[])
+		photo_history = [[],[]]
+		for i in 2:
+			if history is Array and history.size()==2 and history[i] is Array:
+				for id in history[i].slice(0,64):
+					if _integer(id,1,999999999) and not photo_history[i].has(int(id)):
+						photo_history[i].append(int(id))
+			if viewed_photos[i]>0 and not photo_history[i].has(viewed_photos[i]):
+				photo_history[i].push_front(viewed_photos[i])
 	hour = float(data.minute)/60.0
 	flavour = int(data.flavour)
 	page = int(data.page)
@@ -168,17 +193,57 @@ func _read(path: String) -> bool:
 				spoken.append(digest)
 	angles = int(data.get("angles",0)) if _integer(data.get("angles"),0,3) else 0
 	_restore_favors(data.get("favors",[]))
-	aside = []
-	var saved = data.get("aside",[])
-	if saved is Array and saved.size()==3 and saved[0] is String and Phrases.ASIDES.has(saved[0]) and _integer(saved[1],1,day) and _integer(saved[2],0,day):
-		var age := int(saved[2])-int(saved[1])
-		if saved[2]==0 or age in [2,3,4,5]:
-			aside = [saved[0],int(saved[1]),int(saved[2])]
+	_restore_asides(data)
 	synced_days = {}
 	if data.get("synced_days") is Dictionary:
 		for id in data.synced_days:
-			if id in stories.seen and _integer(data.synced_days[id],1,day):
+			if id is String and _integer(data.synced_days[id],1,stories.latest(id)):
 				synced_days[id] = int(data.synced_days[id])
+	stories.discard_synced(synced_days)
+	return true
+
+
+func _restore_asides(data: Dictionary) -> void:
+	asides = []
+	voices = []
+	var samples = data.get("voices",[])
+	if samples is Array and samples.size()<=16:
+		for key in samples:
+			if key is String and key.length()==16 and key.is_valid_hex_number():
+				voices.append(key)
+	var rows = data.get("asides",[data.get("aside",[])])
+	if not rows is Array or rows.size()>ASIDE_LIMIT:
+		return
+	for row in rows:
+		if not row is Array or row.size()!=3 or not row[0] is String or not Phrases.ASIDES.has(row[0]):
+			continue
+		if not _integer(row[1],1,day) or not _integer(row[2],0,day):
+			continue
+		if row[2]!=0 and int(row[2])-int(row[1]) not in [2,3,4,5]:
+			continue
+		if aside_row(row[0]).is_empty():
+			asides.append([row[0],int(row[1]),int(row[2])])
+
+
+func aside_row(key: String) -> Array:
+	for row in asides:
+		if row[0]==key:
+			return row
+	return []
+
+
+func remember_aside(key: String) -> bool:
+	if not Phrases.ASIDES.has(key):
+		return false
+	var existing := aside_row(key)
+	if not existing.is_empty():
+		# 重复一句也不能把最初的那天往后推。
+		if day-maxi(existing[1],existing[2])<=5:
+			return false
+		asides.erase(existing)
+	asides.push_front([key,day,0])
+	if asides.size()>ASIDE_LIMIT:
+		asides.pop_back()
 	return true
 
 
@@ -232,6 +297,7 @@ func leave_favor(kind: String) -> bool:
 	for item in favors:
 		if item[0]==kind and item[2]==0 and day>item[1]:
 			item[2] = day
+			stories.activity("favor_"+kind,day)
 			return true
 	return false
 
@@ -241,13 +307,17 @@ func save() -> bool:
 		return not _protected
 	var data := {"version":6,"habits":habits.snapshot(),"house":house.snapshot(),"away":away.snapshot(),"furniture":furniture,
 		"synced_days":synced_days,
+		"photo_moment":[photo_day,last_photographer,viewed_photos[0],viewed_photos[1]],"photo_history":photo_history,
 		"cook":cook,"layout":layout,"breakfast_day":breakfast_day,
 		"breakfast_stage":breakfast_stage,"breakfast_help":breakfast_help,"stories":stories.snapshot(),"day":day,"minute":clampi(floori(hour*60.0+0.000001),0,1439),"flavour":flavour,
 		"page":page,"counts":counts,"last_day":last_day,"bond":bond,"entries":entries,
-		"local_only":local_only,"spoken":spoken,"angles":angles,"aside":aside,"favors":favors}
+		"local_only":local_only,"spoken":spoken,"angles":angles,"aside":aside,"asides":asides,"voices":voices,"favors":favors}
 	var target := ProjectSettings.globalize_path(_path)
 	var tmp := target+".%d.tmp" % OS.get_process_id()
 	var payload := JSON.stringify(data)
+	if payload.to_utf8_buffer().size()>MAX_SAVE_BYTES:
+		warning = "手记超出存档容量，已保留上次进度"
+		return false
 	var ok := _commit(target,tmp,payload)
 	if not ok:
 		if FileAccess.file_exists(tmp):
@@ -394,6 +464,7 @@ func record(task: String, taste := -1, persist := true) -> bool:
 		if task in ["visit","breakfast"]:
 			bond[1] += 1
 	counts[index] += 1
+	stories.activity("guest_tea%d"%taste if task=="tea" else "guest_"+task,day)
 	last_day[index] = day
 	entries.push_front([day,floori(hour*60.0),index,detail])
 	if entries.size()>LIMIT:

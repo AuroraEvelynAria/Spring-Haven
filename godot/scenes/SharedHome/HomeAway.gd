@@ -151,12 +151,14 @@ func resume(memory, now: int) -> bool:
 						var plan: String = memory.habits.intention(i,memory.hour)
 						if plan!="" and not (plan=="music" and memory.stories.quiet_music()):
 							memory.habits.practice(i,plan,memory.hour)
+							memory.stories.activity(plan+("_ling" if i==0 else "_nai"),day)
 			if slot in [525,640,760,930,1090,1240]:
 				for count in 2:
 					var job: String = memory.house.next_job(day,memory.hour)
 					if job=="":
 						break
 					var id: String = memory.house.finish(job,day,memory.hour,false)
+					memory.stories.activity("chore_"+job,day)
 					memory.habits.after_chore(job,memory.hour)
 					if id!="" and not memory.stories.seen.has(id):
 						_note(memory,id)
@@ -200,6 +202,7 @@ func _step(m, slot: int, rng: RandomNumberGenerator) -> void:
 				_append(m,"packed")
 		if slot>=525 and m.breakfast_stage==2:
 			m.breakfast_stage = 3
+			s.activity("dishes_ling" if m.cook==0 else "dishes_nai",m.day)
 			if m.breakfast_help!=0:
 				m.record("breakfast",-1,false)
 	elif slot==1365:

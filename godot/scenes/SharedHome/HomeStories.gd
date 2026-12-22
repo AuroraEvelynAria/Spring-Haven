@@ -2,6 +2,18 @@ extends RefCounted
 
 ## 每段故事只记编号和发生时间。台词、道具和后续条件都从本地剧本读取。
 const LIMIT := 32
+const MEMORY_TOPICS := ["found","leafmark","jam","suncloth"]
+const PENDING_PER_TOPIC := 64
+const Daily := preload("res://scenes/SharedHome/HomeRecollections.gd")
+const ACTIVITIES := [
+	"shared_tea","shared_window","shared_meal","album_ling","album_nai","guest_visit","guest_read",
+	"guest_fold","guest_water","guest_breakfast","guest_tea0","guest_tea1","guest_tea2","dishes_ling",
+	"dishes_nai","favor_crisp","favor_toast","favor_split","favor_sugar","care_quiet",
+	"music_ling","music_nai","leaf_ling","leaf_nai","cook_ling","cook_nai","book_ling","book_nai",
+	"desk_ling","desk_nai","photo_ling","photo_nai","plates_ling","plates_nai",
+	"chore_rinse","chore_wash","chore_air","chore_gather","chore_sweep","chore_supply","chore_novel","chore_mark",
+	"help_rinse","help_wash","help_air","help_gather","help_sweep","help_supply","help_novel","help_mark",
+]
 # 故事簿保留发生过的事。自由对白只在屏幕上出现，不归档逐字稿。
 const BREAKFAST_NOTES := {
 	"thanks":"两个人都注意到了昨天的空盘子。今天的吐司也烤好了。",
@@ -131,6 +143,13 @@ const BOOK := {
 
 var history: Array = []
 var seen := {}
+var pending_days := {}
+var activities := {}
+# 保留与实物有关的第一次，不因后来又做过同一件事而把日期推到昨天。
+var first_days := {}
+var revisited := {}
+var associations := [] # [重提日，发生日，经历，看到的物件]，不保留模型台词
+var considered_day := 0
 # 两个方向分开记录。只有真正回应过对方，才会开放更亲密的习惯。
 var care := [0,0]
 
@@ -238,14 +257,98 @@ func complete(id: String, day: int, hour: float) -> void:
 		care[data.first] += 1
 		if data.tone=="give" or id=="half":
 			care[1-data.first] += 1
+	if seen.get(id,0)!=day:
+		_queue_memory("secret_ling" if id=="secret" else id,day)
 	seen[id] = day
 	history.push_front([day,floori(hour*60.0),id])
 	if history.size()>LIMIT:
 		history.pop_back()
 
 
+# 手账只显示最近 32 件事。给心织的记录按事件和日期合并，离线时也能跨过手账翻篇。
+func activity(id: String, day: int) -> void:
+	if id not in ACTIVITIES or day<=activities.get(id,0):
+		return
+	activities[id] = day
+	_queue_memory(id,day)
+
+
+func latest(id: String) -> int:
+	if id=="secret_ling":
+		return int(seen.get("secret",0))
+	return int(seen.get(id,activities.get(id,0)))
+
+
+func _queue_memory(id: String, day: int) -> void:
+	if Daily.CUES.has(id):
+		first_days[id] = mini(day,first_days.get(id,day))
+	if not pending_days.has(id):
+		pending_days[id] = []
+	var days: Array = pending_days[id]
+	if day not in days:
+		days.insert(days.bsearch(day),day)
+		if days.size()>PENDING_PER_TOPIC:
+			# 若初次经历尚未送达，保留这一天，否则多年后会找不到物件的来历。
+			days.remove_at(1 if first_days.get(id,0)==days[0] else 0)
+
+
+func recollection_title(id: String) -> String:
+	if BOOK.has(id):
+		return BOOK[id].title
+	if id.begins_with("album_"):
+		return "沙发上的照片"
+	return {"shared_tea":"一起喝茶","shared_window":"窗边的闲话","shared_meal":"餐桌闲谈",
+		"guest_visit":"三个人的茶","guest_breakfast":"一起忙早饭","dishes_ling":"厨房的水声",
+		"dishes_nai":"厨房的水声"}.get(id,"留给对方的小心意")
+
+
+func recently_discussed(topic: String, today: int) -> bool:
+	if today-revisited.get(topic,-10)<8:
+		return true
+	for row in associations:
+		if row[2]==topic and today-row[0]<8:
+			return true
+	return false
+
+
+func recalled_today(today: int) -> bool:
+	return today in revisited.values() or (not associations.is_empty() and associations[0][0]==today)
+
+
+func last_recollection() -> String:
+	if not associations.is_empty() and (revisited.is_empty() or associations[0][0]>revisited.values().max()):
+		var row: Array = associations[0]
+		return "第 %d 天，看到%s，想起第 %d 天的「%s」"%[row[0],Daily.OBJECTS[row[3]],row[1],recollection_title(row[2])]
+	if revisited.is_empty():
+		return ""
+	var told: int = revisited.values().max()
+	var id: String = revisited.find_key(told)
+	return "第 %d 天，聊起第 %d 天的「%s」"%[told,first_days[id],recollection_title(id)]
+
+
+func discard_synced(through: Dictionary) -> void:
+	for id in pending_days.keys():
+		var days: Array = pending_days[id]
+		while not days.is_empty() and days[0]<=through.get(id,0):
+			days.pop_front()
+		if days.is_empty():
+			pending_days.erase(id)
+
+
+func memory_batch() -> Array:
+	var events := []
+	for id in pending_days:
+		for day in pending_days[id]:
+			events.append([day,id])
+	# 从最早的开始，避免一批的最新日期盖掉下一批里尚未投递的旧事。
+	events.sort_custom(func(a,b): return a[0]<b[0])
+	return events.slice(0,32)
+
+
 func snapshot() -> Dictionary:
-	return {"seen":seen,"history":history,"care":care}
+	return {"seen":seen,"history":history,"care":care,"pending_days":pending_days,
+		"activities":activities,"first_days":first_days,"revisited":revisited,"associations":associations,
+		"considered_day":considered_day}
 
 
 func restore(data: Variant, day: int, valid: Callable) -> bool:
@@ -266,5 +369,47 @@ func restore(data: Variant, day: int, valid: Callable) -> bool:
 			return false
 	seen = data.seen
 	history = data.history
+	activities = {}
+	first_days = {}
+	revisited = {}
+	pending_days = {}
+	var extra = data.get("activities",{})
+	if extra is Dictionary:
+		for id in ACTIVITIES:
+			if valid.call(extra.get(id),1,day):
+				activities[id] = int(extra[id])
+	var pending = data.get("pending_days",{})
+	for key in seen.keys()+activities.keys():
+		var id: String = "secret_ling" if key=="secret" else key
+		var last := latest(id)
+		if pending is Dictionary and pending.get(id) is Array:
+			for at in pending[id].slice(0,PENDING_PER_TOPIC):
+				if valid.call(at,1,last):
+					_queue_memory(id,int(at))
+		# 老存档能从最近记录和每种事件的最后发生日恢复，不推断中间日期。
+		_queue_memory(id,last)
+	for row in history:
+		if row[0]<=seen[row[2]]:
+			_queue_memory("secret_ling" if row[2]=="secret" else row[2],int(row[0]))
+	var first = data.get("first_days",{})
+	var told = data.get("revisited",{})
+	for id in first_days:
+		if first is Dictionary and valid.call(first.get(id),1,first_days[id]):
+			first_days[id] = int(first[id])
+		if told is Dictionary and valid.call(told.get(id),first_days[id]+Daily.MIN_AGE,day):
+			revisited[id] = int(told[id])
 	care = [int(data.care[0]),int(data.care[1])]
+	associations = []
+	considered_day = int(data.considered_day) if valid.call(data.get("considered_day"),1,day) else 0
+	var rows = data.get("associations",[])
+	var before := day+1
+	if rows is Array:
+		for row in rows.slice(0,12):
+			if not row is Array or row.size()!=4 or not row[2] is String or not row[3] is String:
+				continue
+			if not valid.call(row[0],3,before-1) or not valid.call(row[1],1,mini(latest(row[2]),int(row[0])-2)):
+				continue
+			if Daily.OBJECTS.has(row[3]) and int(row[0]) not in revisited.values():
+				before = int(row[0])
+				associations.append([before,int(row[1]),row[2],row[3]])
 	return true

@@ -6,8 +6,12 @@ signal record_playing(value: bool)
 signal small_sound(kind: String)
 signal meeting_planned(event: String)
 var dialogue
+var moment := preload("res://scenes/SharedHome/HomePhotoMoment.gd").new()
+var reminiscence := preload("res://scenes/SharedHome/HomeRecollections.gd").new()
+var phone := preload("res://scenes/SharedHome/HomePhone.gd").new()
 var _topic := ""
 var chat_first := 0
+var _reply_at := 4.70
 var _meeting_spots: Array = []
 var _ordinary_day := 0
 
@@ -20,6 +24,7 @@ const Stories := preload("res://scenes/SharedHome/HomeStories.gd")
 const BEDS := ["tuck","bed"]
 const NAMES := ["小玲","小奈"]
 const JOBS := {
+	"sofa_l":"沙发旁","sofa_r":"沙发旁",
 	"fridge":"冰箱旁","washer":"洗衣机旁","nook":"翻看书页",
 	"seat0":"餐椅旁","seat1":"餐椅旁","serve":"摆餐具","wipe":"收好抹布","sink":"收好碗碟",
 	"book":"读书", "shelf":"挑书", "desk":"写手记", "tuck":"整理床铺", "bed":"床边休息", "bloom":"看看新叶",
@@ -99,7 +104,11 @@ var _share_at := 1.1
 var _share_beat := 0
 
 
+const ResidentProfiles := preload("res://scripts/domain/ResidentProfiles.gd")
+var _traits := [0,0]
+
 func setup(plan: Plan, region: NavigationRegion3D) -> void:
+	_traits = [ResidentProfiles.profile("ling").trait,ResidentProfiles.profile("nai").trait]
 	_plan = plan
 	memory.habits.begin(memory.day)
 	_region = region
@@ -340,9 +349,29 @@ func _failed(_reason: String, i: int) -> void:
 		_route_failed = true
 
 
-func _begin(event: String, id := "", topic_override := "") -> void:
-	dialogue.cancel()
+# 桌边碰面时按可走的距离分两侧。固定左右容易让先到的人堵住同伴的路。
+func _meal_spots() -> Array:
+	var costs := [0.0,0.0]
+	for i in 2:
+		for side in 2:
+			var goal: Vector3 = _plan.stations[MEETINGS.meal[side]][0]
+			var path := NavigationServer3D.map_get_path(_nav_map,agents[i].global_position,goal,true)
+			if path.is_empty() or path[-1].distance_to(goal)>0.22:
+				return MEETINGS.meal
+			for step in range(1,path.size()):
+				costs[i ^ side] += path[step].distance_to(path[step-1])
+	return ["meal_l","meal_r"] if costs[1]+0.35<costs[0] else MEETINGS.meal
+
+
+func _begin(event: String, id := "", topic_override := "", remembering := false) -> void:
+	if not remembering:
+		reminiscence.id = ""
+		reminiscence.cue = ""
+	moment.stop()
+	if reminiscence.cue=="":
+		dialogue.cancel()
 	chat_first = 0
+	_reply_at = 4.70
 	_topic = ""
 	offer = ""
 	_serving = 0.0
@@ -350,7 +379,7 @@ func _begin(event: String, id := "", topic_override := "") -> void:
 	meeting = event
 	_meeting_spots = MEETINGS[event]
 	# 已经一左一右站在窗边时，沿用各自的位置，避免迎面换位卡在对方和书桌之间。
-	if event=="window" and id!="" and id!="warm" and agents[0].position.distance_to(_plan.stations.window_l[0])<1.1 and agents[1].position.distance_to(_plan.stations.window_r[0])<1.1:
+	if event=="window" and (id!="" or remembering) and id!="warm" and agents[0].position.distance_to(_plan.stations.window_l[0])<1.1 and agents[1].position.distance_to(_plan.stations.window_r[0])<1.1:
 		_meeting_spots = ["window_l","window_r"]
 	_shared = -1.0
 	episode = id
@@ -367,9 +396,14 @@ func _begin(event: String, id := "", topic_override := "") -> void:
 		_send(0,_prep)
 		_send(1,"book")
 		return
-	if id!="" and (id!="half" or memory.stories.seen.has(id)):
+	if remembering or (id!="" and (id!="half" or memory.stories.seen.has(id))):
+		if event=="meal":
+			_meeting_spots = _meal_spots()
 		for i in 2:
 			_send(i,_meeting_spots[i])
+		if remembering:
+			_topic = topic_override
+			meeting_planned.emit("reminisce")
 		return
 	_prep = {"tea":"tea","meal":"cook","window":"desk"}[event]
 	_send(0,_prep)
@@ -433,6 +467,10 @@ func invite() -> void:
 func greet(i: int, eye: Vector3) -> void:
 	if paused or not ready_to_live or sleeping[i] or breakfast.active() or _greet[i]>1.4:
 		return
+	if moment.active():
+		speech.emit(i,"你也来看看？" if i==moment.owner else "我们在翻相册呢。")
+		_greet[i] = 2.1
+		return
 	_greet[i] = 2.1
 	agents[i].call("look_toward",eye,1.7)
 	var words := "等我一下，茶马上就好。" if action[i]=="tea" else "回来啦，要不要一起坐会儿？"
@@ -452,6 +490,12 @@ func status(i: int) -> String:
 		return "安顿中"
 	if sleeping[i]:
 		return "睡着了"
+	if moment.active():
+		if moving[i]:
+			return "去沙发旁"
+		if moment.viewing<0:
+			return "等"+NAMES[1-i]
+		return "分享照片" if i==moment.owner else "一起看照片"
 	if i==0 and episode=="volume" and _prep!="" and soft_music:
 		return "调低音量"
 	if breakfast.active():
@@ -470,6 +514,10 @@ func status(i: int) -> String:
 		return "和你打招呼"
 	if _personal[i] and _detour[i]!="":
 		return memory.habits.CARE[_detour[i]]
+	if reminiscence.id!="":
+		return "聊起旧事" if _shared>=0 else "去找"+NAMES[1-i]+"说说话"
+	if _personal[i] and action[i]=="west":
+		return "去听唱片" if moving[i] else "一起听唱片"
 	if _shared >= 0:
 		return {"tea":"一起喝茶","window":"一起看窗外","meal":"一起用餐","record":"聊唱片","bedroom":"床边说话"}[meeting]
 	if action[i]==BEDS[i] and bedtime(i):
@@ -495,6 +543,9 @@ func _clear_cups(serving := false) -> void:
 
 
 func _finish() -> void:
+	reminiscence.id = ""
+	reminiscence.cue = ""
+	moment.stop()
 	dialogue.cancel()
 	chores.cancel()
 	_personal = [false,false]
@@ -516,6 +567,9 @@ func _finish() -> void:
 
 
 func _together(delta: float) -> void:
+	if reminiscence.cue!="" and not reminiscence.still_valid(self):
+		_finish()
+		return
 	if _prep!="" and episode in ["volume","warm"]:
 		if moving[0] or moving[1]:
 			return
@@ -535,6 +589,8 @@ func _together(delta: float) -> void:
 			return
 		_prep = ""
 		speech.emit(0,dialogue.cue(meeting))
+		if meeting=="meal":
+			_meeting_spots = _meal_spots()
 		_send(0,_meeting_spots[0])
 		_wait[1] = 2.3
 		return
@@ -565,10 +621,12 @@ func _together(delta: float) -> void:
 				agents[i].call("look_toward",agents[1-i].position,_duration()-_shared)
 		return
 	_shared += delta
-	var spacing := 3.98 if episode=="" else 3.15
-	var beat := floori((_shared-0.72)/spacing)
-	if beat>=0 and episode.is_empty() and lines.is_empty():
-		lines = dialogue.resolve(_topic)
+	var beat := floori((_shared-0.72)/3.15)
+	if beat>=0 and episode.is_empty():
+		if lines.is_empty():
+			lines = dialogue.resolve(_topic,[],reminiscence.pair())
+			_reply_at = 0.72+reply_delay(lines[0],1-chat_first)
+		beat = 1 if _shared>=_reply_at else 0
 	if beat>_beat and beat<lines.size():
 		_beat = beat
 		if episode.is_empty():
@@ -580,6 +638,13 @@ func _together(delta: float) -> void:
 		if episode in ["boat","sign","nest","wind","aloud"] and _beat==2:
 			small_sound.emit("read")
 	if _shared > _duration():
+		var remembered := reminiscence.id
+		var finished := remembered!="" and _beat>=1
+		var decisions: Array = []
+		if finished:
+			decisions = reminiscence.record(self)
+		elif episode=="" and remembered=="":
+			memory.stories.activity("shared_"+meeting,memory.day)
 		if episode=="" and _topic!="" and _topic==memory.habits.last_care:
 			memory.habits.told = true
 		if meeting=="tea":
@@ -587,16 +652,27 @@ func _together(delta: float) -> void:
 		if episode!="":
 			memory.stories.complete(episode,memory.day,memory.hour)
 			_plan.show_stories(memory)
-		if episode!="" or meeting=="tea" or memory.habits.CARE.has(_topic):
-			if not memory.save():
-				together.feedback.emit(memory.warning)
-		if meeting=="meal":
+		if not memory.save():
+			together.feedback.emit(memory.warning)
+		if meeting=="meal" and remembered=="":
 			appetite = [0.0,0.0]
 		elif meeting=="tea":
 			for i in 2:
 				energy[i] = minf(1.0,energy[i]+0.16)
 		meetings_finished += 1
 		_finish()
+		if finished:
+			reminiscence.follow_up(self,remembered,decisions)
+
+
+# 短问句可以很快接话，长句留够阅读时间。小玲比小奈慢半拍。
+static func reply_delay(line: String, listener: int) -> float:
+	var pause := 0.32 if listener==0 else 0.0
+	if "…" in line:
+		pause += 0.26
+	elif line.ends_with("？"):
+		pause -= 0.15
+	return clampf(1.95+0.104*line.length()+pause,2.3,3.98)
 
 
 func _duration() -> float:
@@ -612,7 +688,9 @@ func _reaction(i: int) -> String:
 	if _serving>0:
 		return "give" if i==0 else "idle"
 	if episode.is_empty():
-		return "sip" if meeting=="tea" else "talk"
+		if meeting=="tea":
+			return "hold_cup" if _beat>=0 and _speaker()==i else "sip"
+		return "talk" if _beat>=0 and _speaker()==i else "idle"
 	var tone: String = Stories.BOOK[episode].tone
 	if episode=="warm" and i==0 and _beat<0:
 		return "sip"
@@ -851,6 +929,10 @@ func _routine(delta: float) -> void:
 		_share()
 		if sharing!="" or _clock<_share_at:
 			return
+	if awake and moment.consider(self):
+		return
+	if awake and reminiscence.consider(self):
+		return
 	if awake and hour<22.2 and _clock>=_next_meeting and _greet.max()<=0:
 		var id := memory.stories.choose(memory.day,hour,action,appetite.max(),_rng)
 		# 剧本库总有可重播的故事。给两个人留一次主动闲聊的机会，避开和解和约定。
@@ -861,13 +943,15 @@ func _routine(delta: float) -> void:
 				_begin("meal","","meal")
 				return
 			var event: String = ["tea","window","meal"][memory.day%3]
+			var recall: String = dialogue.recall_key()
+			if recall!="":
+				event = dialogue.Phrases.occasion(recall)
 			var topic: String = dialogue.recent_topic(event)
 			var key: String = dialogue.plan_aside(topic)
 			if key!="" or (id=="" and hour>=16):
 				_ordinary_day = memory.day
 				if key!="":
-					var subject: String = dialogue.Phrases.ASIDES[key][0]
-					event = {"cups":"tea","quiet":"window","plates":"meal"}.get(subject,subject)
+					event = dialogue.Phrases.occasion(key)
 				_begin(event)
 				return
 		if id!="":
@@ -910,14 +994,19 @@ func _practice(i: int, delta: float) -> void:
 	if _settled[i]<2.1:
 		return
 	var habits := memory.habits
-	var wanted := habits.intention(i,memory.hour)
+	var finished_before: bool = habits.finished[i]
 	habits.practice(i,action[i],memory.hour)
+	var suffix := "_ling" if i==0 else "_nai"
 	if _detour[i]!="":
 		habits.helped(i,_detour[i])
+		memory.stories.activity("care_quiet" if _detour[i]=="quiet" else "plates"+suffix,memory.day)
 		quiet_title = NAMES[i]+" · "+habits.CARE[_detour[i]]
 		_title_until = _clock+3.4
-	elif wanted=="" or not habits.finished[i]:
-		return
+	else:
+		var job: String = "leaf" if action[i]=="bloom" else action[i]
+		if job not in habits.JOBS or (finished_before==habits.finished[i] and memory.stories.latest(job+suffix)==memory.day):
+			return
+		memory.stories.activity(job+suffix,memory.day)
 	if not memory.save():
 		together.feedback.emit(memory.warning)
 
@@ -949,7 +1038,7 @@ func _choose(i: int) -> void:
 			continue
 		if job=="music" and (memory.stories.quiet_music() or sleeping[1-i] or hour<8 or _clock<_quiet_until):
 			continue
-		var score := _rng.randf()+memory.habits.affinity(i,job)
+		var score := _rng.randf()+memory.habits.affinity(i,job)+ResidentProfiles.interest(_traits[i],job)
 		if hour<9.5 and job in (["cook","tea","leaf"] if i==0 else ["dish","bloom"]):
 			score += 0.64
 		if hour>=11.4 and hour<13 and job==("cook" if i==0 else "dish"):
@@ -970,7 +1059,7 @@ func _choose(i: int) -> void:
 			score += 0.18
 		elif job=="leaf" and memory.done("water"):
 			continue
-		if Plan.room_at(_plan.stations[job][0]) == Plan.room_at(_plan.stations[action[1-i]][0]):
+		if Plan.room_at(_plan.stations[job][0]) == Plan.room_at(agents[1-i].position if action[1-i] in moment.JOBS else _plan.stations[action[1-i]][0]):
 			score *= lerpf(0.24,1.32,minf(memory.stories.closeness()/12.0,1))
 		if score>best:
 			best = score
@@ -1017,10 +1106,13 @@ func _process(delta: float) -> void:
 		together.tick(delta)
 	elif breakfast.active():
 		breakfast.tick(delta)
+	elif moment.active():
+		moment.tick(delta)
 	elif meeting != "":
 		_together(delta)
 	else:
 		_routine(delta)
+	phone.tick(delta)
 	var playing := meeting=="record" and _shared>=0.0
 	for i in 2:
 		if _personal[i] and action[i]=="music" and not moving[i] and not sleeping.has(true) and not memory.stories.quiet_music():
@@ -1069,10 +1161,29 @@ func _process(delta: float) -> void:
 			pose = chores.pose()
 		if breakfast.active():
 			pose = breakfast.pose(i)
+		if moment.active() and not moving[i]:
+			pose = "album"
+		if phone.active==i:
+			pose = "photo"
 		visuals[i].pose(delta,velocity,"sleep" if sleeping[i] else pose)
+		if _shared>=0 and episode.is_empty() and _beat>=0 and _serving<=0 and i!=_speaker():
+			var elapsed := _shared-(0.72 if _beat==0 else _reply_at)
+			var listen := smoothstep(0.34,0.83,elapsed)*(1.0-smoothstep(0.93,1.47,elapsed))
+			if lines[_beat].ends_with("？"):
+				visuals[i].head.rotation.z += listen*(0.16 if i==1 else -0.12)
+			else:
+				visuals[i].head.rotation.x += listen*0.14
 		if breakfast.active():
 			breakfast.animate(i)
 		if sleeping[i]:
 			_plan.covers[i].scale.z = 0.04+0.96*smoothstep(0.68,1.0,visuals[i]._bed_time)
 			_plan.covers[i].scale.y = 1.0+0.012*sin(_clock*2.14+i)
 	chores.animate(delta)
+	phone.pose()
+	if moment.active():
+		moment.animate()
+	for doll in visuals:
+		if doll.human:
+			doll.human.follow(doll,delta)
+	if moment.active():
+		moment.attach()

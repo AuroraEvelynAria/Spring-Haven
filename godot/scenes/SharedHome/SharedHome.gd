@@ -35,6 +35,7 @@ var sun := Lighting.new()
 var sounds := preload("res://scenes/SharedHome/HomeSounds.gd").new()
 var dialogue := Dialogue.new()
 var hud := HUD.new()
+var mobile := preload("res://scenes/SharedHome/HomeMobile.gd").new()
 var pantry := preload("res://scenes/SharedHome/HomePantry.gd").new()
 var editor := preload("res://scenes/SharedHome/HomeEditor.gd").new()
 var overview := Camera3D.new()
@@ -45,9 +46,18 @@ var auto_watch := true
 var _hold_shot := 0.0
 var _shot_target := Vector3.ZERO
 var _shot_zoom := 1.0
-var _focus := Vector3(-0.85,0.87,0)
+var _focus := Vector3(0,1.12,0)
 var _scale := 1.0
+var _shown_zoom := 1.0
 var _pan := false
+var _orbiting := false
+var _yaw := atan2(OVERHEAD.x,OVERHEAD.z)
+var _pitch := asin(OVERHEAD.normalized().y)
+var _wanted_yaw := _yaw
+var _wanted_pitch := _pitch
+var _returning := false
+var _last_middle := -1
+var _press_at := Vector2.ZERO
 var _saved_pose := Vector3(-1.06,0.04,3.42)
 var _saved_yaw := 0.75
 var _old_msaa: Viewport.MSAA
@@ -98,7 +108,7 @@ func _ready() -> void:
 	add_child(sun)
 	sun.setup(plan)
 	add_child(overview)
-	overview.cull_mask = 1 | Plan.PLAN
+	overview.cull_mask = Plan.OVERVIEW
 	overview.projection = Camera3D.PROJECTION_ORTHOGONAL
 	overview.size = 11.8
 	overview.make_current()
@@ -109,10 +119,12 @@ func _ready() -> void:
 		journey = global.get_active_save_id()
 	dialogue.setup(memory,get_node_or_null("/root/CompanionCore"),journey)
 	life.dialogue = dialogue
+	life.reminiscence.period = sun.period
 	dialogue.enabled = online_dialogue and not memory.local_only and DisplayServer.get_name()!="headless"
 	add_child(life)
 	life.meeting_planned.connect(_prepare_lines)
 	life.setup(plan,region)
+	life.phone.setup(life,memory_path)
 	add_child(hud)
 	hud.build(self)
 	var overlay := CanvasLayer.new()
@@ -122,6 +134,8 @@ func _ready() -> void:
 	editor.build(self)
 	overlay.add_child(pantry)
 	pantry.build(self)
+	overlay.add_child(mobile)
+	mobile.build(self)
 	life.speech.connect(dialogue.heard)
 	life.speech.connect(hud.speak)
 	together.feedback.connect(hud.notice)
@@ -145,6 +159,12 @@ func _exit_tree() -> void:
 
 
 func _prepare_lines(event: String) -> void:
+	if event=="reminisce":
+		life.chat_first = life.reminiscence.first
+		if life.reminiscence.cue!="":
+			return # 自由联想已拿到两次独立决策
+		dialogue.prepare(event,sun.period(),life._topic,life.chat_first,[life.mood(0),life.mood(1)],"",life.reminiscence.day)
+		return
 	var breakfast_scene := event=="breakfast"
 	var topic: String = breakfast.topic() if breakfast_scene else life._topic
 	var aside := "" if breakfast_scene else dialogue.plan_aside(topic)
@@ -160,9 +180,11 @@ func set_dialogue(enabled: bool) -> void:
 	memory.save()
 	if not enabled:
 		dialogue.cancel()
+		if life.reminiscence.cue!="":
+			life._finish()
 		if life.episode.is_empty() and not life.meeting.is_empty():
 			if life._beat<0:
-				life.chat_first = 0
+				life.chat_first = life.reminiscence.first if life.reminiscence.id!="" else 0
 				life.lines = []
 			elif life._beat==0:
 				life.lines = [life.lines[0],"嗯，我在听呢。"]
@@ -230,10 +252,10 @@ func _process(delta: float) -> void:
 		if follow>=0:
 			_focus = _focus.lerp(life.agents[follow].position+Vector3.UP*0.72,1-exp(-delta*6.0))
 		var aspect := get_viewport().get_visible_rect().size.aspect()
-		var fit := maxf(11.8,18.1/aspect)
+		_advance_orbit(delta)
 		var zoom := _scale
 		if auto_watch and not life.paused:
-			var target := Vector3(-0.85,0.87,0)
+			var target := Vector3(0,1.12,0)
 			if breakfast.active():
 				target = plan.table_at()+Vector3(-0.46,0.93,-0.22)
 				zoom = 0.346
@@ -243,6 +265,12 @@ func _process(delta: float) -> void:
 				elif breakfast.phase==Morning.WAIT:
 					zoom = 0.52
 				_hold_shot = 0.0
+			elif life.moment.active() and not life.moving.has(true):
+				target = plan.movable.sofa.item.to_global(Vector3(0,0.90,0.38))
+				zoom = 0.23
+				_hold_shot = 0.95
+				_shot_target = target
+				_shot_zoom = zoom
 			elif life.chores.active():
 				var worker := life.chores.worker
 				target = life.agents[worker].position+Vector3.UP*0.92
@@ -285,17 +313,97 @@ func _process(delta: float) -> void:
 				target = Vector3(2.9,0.88,-2.34)
 				zoom = 0.63
 			_focus = _focus.lerp(target,1-exp(-delta*2.1))
-		elif auto_watch:
-			zoom = overview.size/fit
-		overview.size = lerpf(overview.size,fit*zoom,1-exp(-delta*(1.55 if auto_watch else 8.5)))
-		_position_camera()
+		if not auto_watch or not life.paused:
+			_shown_zoom = lerpf(_shown_zoom,zoom,1-exp(-delta*(1.55 if auto_watch else 8.5)))
+		overview.size = _overview_height(aspect,_shown_zoom)
+		_position_camera(delta)
 	plan.pendant_fixture.visible = player!=null or overview.size>7.6
 	hud.refresh(delta)
 
 
-func _position_camera() -> void:
-	overview.position = _focus+OVERHEAD
+func _position_camera(delta := 0.0) -> void:
+	var flat := Vector3(sin(_yaw),0,cos(_yaw))
+	var offset := (flat*cos(_pitch)+Vector3.UP*sin(_pitch))*OVERHEAD.length()
+	overview.position = _focus+offset
 	overview.look_at(_focus)
+	overview.cull_mask = plan.fade_walls(flat,delta)
+
+
+func _advance_orbit(delta: float) -> void:
+	var weight := 1.0-exp(-delta*(12.0 if _returning else 25.0))
+	_yaw = lerp_angle(_yaw,_wanted_yaw,weight)
+	_pitch = lerpf(_pitch,_wanted_pitch,weight)
+	if absf(angle_difference(_yaw,_wanted_yaw))<0.0002 and absf(_pitch-_wanted_pitch)<0.0002:
+		_yaw = _wanted_yaw
+		_pitch = _wanted_pitch
+		_returning = false
+
+
+# 按当前方向投影房屋的长宽和墙高。近景保持用户选好的倍率，不随方位来回推拉。
+func _overview_height(aspect: float, zoom: float) -> float:
+	var base := maxf(11.8,18.1/aspect)
+	var x := absf(sin(_yaw))
+	var z := absf(cos(_yaw))
+	var height := (12.72*x+9.12*z)*sin(_pitch)+3.38*cos(_pitch)
+	var width := 12.72*z+9.12*x
+	var fit := maxf(base,maxf(height+0.84,(width+1.15)/aspect))
+	return lerpf(base,fit,smoothstep(0.67,1.0,zoom))*zoom
+
+
+func _manual_zoom() -> void:
+	if auto_watch:
+		auto_watch = false
+		_scale = _shown_zoom
+
+
+func _stop_drag() -> void:
+	_pan = false
+	_orbiting = false
+
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_stop_drag()
+		_last_middle = -1
+
+
+func _middle_press(event: InputEventMouseButton) -> void:
+	_pan = false
+	var now := Time.get_ticks_msec()
+	var twice := _last_middle>=0 and now-_last_middle<360 and _press_at.distance_to(event.position)<8.0
+	_press_at = event.position
+	if twice or event.double_click:
+		_orbiting = false
+		_last_middle = -1
+		_wanted_yaw = atan2(OVERHEAD.x,OVERHEAD.z)
+		_wanted_pitch = asin(OVERHEAD.normalized().y)
+		_returning = true
+	else:
+		_last_middle = now
+		_orbiting = true
+
+
+func _drag_camera(event: InputEventMouseMotion) -> void:
+	if event.relative.is_zero_approx():
+		return
+	_manual_zoom()
+	if _orbiting:
+		if event.position.distance_to(_press_at)>5.0 or event.relative.length()>5.0:
+			_last_middle = -1
+		if _returning:
+			_wanted_yaw = _yaw
+			_wanted_pitch = _pitch
+			_returning = false
+		_wanted_yaw = wrapf(_wanted_yaw-event.relative.x*0.0075,-PI,PI)
+		_wanted_pitch = clampf(_wanted_pitch+event.relative.y*0.005,deg_to_rad(24),deg_to_rad(82))
+		return
+	follow = -1
+	var factor := overview.size/get_viewport().get_visible_rect().size.y
+	var right := overview.basis.x
+	var south := right.cross(Vector3.UP)
+	_focus -= (right*event.relative.x+south*event.relative.y/sin(_pitch))*factor
+	_focus.x = clampf(_focus.x,-6.1,6.1)
+	_focus.z = clampf(_focus.z,-4.4,4.4)
 
 
 func toggle_watch() -> void:
@@ -317,7 +425,7 @@ func watch(index: int) -> void:
 	follow = index
 	_scale = 0.52 if index>=0 else 1.0
 	if index<0:
-		_focus = Vector3(-0.85,0.87,0)
+		_focus = Vector3(0,1.12,0)
 
 
 func toggle_pause() -> void:
@@ -332,7 +440,7 @@ func toggle_pause() -> void:
 
 
 func toggle_view() -> void:
-	_pan = false
+	_stop_drag()
 	if player:
 		if _at_breakfast:
 			_close_meal_camera()
@@ -383,10 +491,15 @@ func toggle_seat(body: Node3D = null) -> void:
 	if seat:
 		player.make_camera_current()
 		player.set_input_enabled(true)
+		life.moment.guest = false
 		life.set_guest_seated(false)
 		seat.queue_free()
 		seat = null
 	elif player and (body or can_sit()) and not life.paused and not _at_breakfast:
+		var sofa: bool = body!=null and body==plan.movable.sofa.body
+		if sofa and life.moment.active():
+			return
+		life.moment.guest = sofa
 		player.set_input_enabled(false)
 		seat = Camera3D.new()
 		seat.cull_mask = 1 | Plan.WALK
@@ -425,7 +538,7 @@ func _spawn(shape: CollisionShape3D) -> Vector3:
 
 
 func _release_capture() -> void:
-	if hud.journal.visible or pantry.visible:
+	if hud.journal.visible or pantry.visible or mobile.visible:
 		return
 	if player:
 		toggle_view()
@@ -564,6 +677,32 @@ func interact() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# 拖到按钮上方松开时，GUI 可能吃掉 release，先解除拖动再交给界面。
+	if event is InputEventMouseButton and not event.pressed:
+		if event.button_index==MOUSE_BUTTON_MIDDLE:
+			_orbiting = false
+		elif event.button_index==MOUSE_BUTTON_LEFT:
+			_pan = false
+	if player or hud.journal.visible or editor.visible or pantry.visible or mobile.visible:
+		_stop_drag()
+		_last_middle = -1
+	# 中键属于住宅镜头，先于 HUD 接收，避免从按钮或提示区起拖时丢掉按下事件。
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
+		if event.pressed:
+			if hud.drawer_open():
+				hud.drawer(false)
+			_middle_press(event)
+		get_viewport().set_input_as_handled()
+		return
+	elif event is InputEventMouseMotion and (_orbiting or _pan):
+		_drag_camera(event)
+		get_viewport().set_input_as_handled()
+		return
+	if mobile.visible:
+		if event is InputEventKey:
+			mobile.handle(event)
+			get_viewport().set_input_as_handled()
+		return
 	if hud.quiet and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		hud.quiet_view(false)
 		get_viewport().set_input_as_handled()
@@ -610,7 +749,7 @@ func _input(event: InputEvent) -> void:
 		hud.quiet_view(not hud.quiet)
 		get_viewport().set_input_as_handled()
 		return
-	if hud.quiet and key in [KEY_Q,KEY_J,KEY_K,KEY_N,KEY_U,KEY_I,KEY_Z,KEY_B,KEY_Y,KEY_R,KEY_G,KEY_F8,KEY_V,KEY_P]:
+	if hud.quiet and key in [KEY_O,KEY_Q,KEY_J,KEY_K,KEY_N,KEY_U,KEY_I,KEY_Z,KEY_B,KEY_Y,KEY_R,KEY_G,KEY_F8,KEY_V,KEY_P]:
 		hud.quiet_view(false)
 	if hud.drawer_open():
 		hud.drawer(false)
@@ -622,6 +761,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	match key:
+		KEY_O: mobile.open()
 		KEY_B: breakfast_button()
 		KEY_Y: breakfast.take_plate()
 		KEY_M: change_layout()
@@ -673,40 +813,29 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player or hud.journal.visible or editor.visible or pantry.visible:
+	if player or hud.journal.visible or editor.visible or pantry.visible or mobile.visible:
 		return
 	if event is InputEventMouseButton:
 		if event.pressed and hud.drawer_open():
 			hud.drawer(false)
 			get_viewport().set_input_as_handled()
 			return
-		if event.pressed and event.button_index==MOUSE_BUTTON_LEFT and plan.fridge.picked(overview,event.position):
+		if event.pressed and not _orbiting and event.button_index==MOUSE_BUTTON_LEFT and plan.fridge.picked(overview,event.position):
 			pantry.open()
 			get_viewport().set_input_as_handled()
 			return
-		if event.button_index==MOUSE_BUTTON_LEFT or event.button_index==MOUSE_BUTTON_MIDDLE:
-			_pan = event.pressed
-			if event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-				for i in 2:
-					if overview.unproject_position(life.agents[i].position+Vector3.UP*0.9).distance_to(event.position)<40:
-						watch(i)
-						return
+		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed and not _orbiting:
+			for i in 2:
+				if overview.unproject_position(life.agents[i].position+Vector3.UP*0.9).distance_to(event.position)<40:
+					watch(i)
+					return
+			_pan = true
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			if auto_watch:
-				auto_watch = false
-				_scale = overview.size/maxf(11.8,18.1/get_viewport().get_visible_rect().size.aspect())
+			_manual_zoom()
 			_scale = clampf(_scale * (0.87 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.15),0.29,1.25)
 		elif event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+			_stop_drag()
 			watch(-1)
-	elif event is InputEventMouseMotion and _pan:
-		auto_watch = false
-		follow = -1
-		var factor := overview.size/get_viewport().get_visible_rect().size.y
-		var right := overview.basis.x
-		var south := right.cross(Vector3.UP)
-		_focus -= (right*event.relative.x+south*event.relative.y*1.39)*factor
-		_focus.x = clampf(_focus.x,-6.1,6.1)
-		_focus.z = clampf(_focus.z,-4.4,4.4)
 
 
 func jump_period() -> void:
@@ -793,14 +922,14 @@ func _close_meal_camera() -> void:
 	_at_breakfast = null
 	if player:
 		player.collision_layer = 4
-		player.set_input_enabled(not hud.journal.visible)
+		player.set_input_enabled(not hud.journal.visible and not mobile.visible)
 		player.make_camera_current()
 
 
 func _can_move_table(index: int) -> bool:
 	if seat:
 		return false
-	if not life.ready_to_live or breakfast.active() or life.meeting=="meal" or together.active() or life.chores.job=="sweep":
+	if not life.ready_to_live or breakfast.active() or life.meeting in ["meal","album"] or together.active() or life.chores.job=="sweep":
 		return false
 	var center: Vector3 = Plan.TABLE+Plan.OFFSETS[index]
 	var people := life.agents.duplicate()

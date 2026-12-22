@@ -65,13 +65,21 @@ func _run() -> void:
 	_check(stories.seen.has("volume") and stories.seen.has("sign") and stories.seen.sign>stories.seen.volume,"音乐纸条跨天")
 	_check(home.plan.keepsakes.note.visible and stories.seen.has("encore"),"纸条保留并触发点歌")
 	_check(stories.seen.get("apron",0)==3 and stories.seen.get("turn",0)==3,"昨天受过照顾，小奈在第三天接手做饭")
-	_check(stories.seen.get("crease",0)==3 and stories.seen.get("secret",0)==4 and stories.seen.get("jam",0)==4,"书角的小别扭隔夜才和好")
-	_check(home.plan.keepsakes.markers.visible and not stories.unsettled(),"和好后留下书签")
 	_check(not memory.has_plate() and not home.plan.covered.visible,"第二天不再提供昨晚的留饭")
 	_check(stories.seen.size()>=16 and stories.closeness()>=8,"双向关心与不重复的日常")
 	_check(memory.entries.is_empty() and memory.bond==[0,0],"旁观不冒记为玩家经历")
 	_check(life.rooms_visited==[15,15] and life.failures==0,"四个房间之间行走")
 	_check(home.dialogue.requests==0,"未启动外部对话")
+	# 走到餐桌的用时会影响当天赶上的故事。首次折书角最迟第四晚，必须在紧接的早餐和好。
+	var crease_day: int = stories.seen.get("crease",0)
+	if crease_day==4:
+		_check(stories.unsettled() and not home.plan.keepsakes.markers.visible,"和好前不能提前出现书签")
+		for frame in 3600:
+			if stories.seen.has("jam") or memory.day>5:
+				break
+			await process_frame
+	_check(crease_day in [3,4] and stories.seen.get("secret",0)==crease_day+1 and stories.seen.get("jam",0)==crease_day+1,"书角的小别扭隔夜才和好")
+	_check(home.plan.keepsakes.markers.visible and not stories.unsettled(),"和好后留下书签")
 	print("AUTONOMY days=",memory.day," meetings=",life.meetings_finished," stories=",stories.seen.size()," routes_failed=",life.failures)
 	home.notebook(2)
 	var hour := memory.hour

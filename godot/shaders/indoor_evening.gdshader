@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never;
+instance uniform float wall_opacity = 1.0;
 
 // 北窗之外的远景。用视线方向取景，靠近玻璃时山和太阳仍在远处。
 uniform float blue_hour : hint_range(0.0, 1.0) = 0.0;
@@ -76,4 +77,5 @@ void fragment() {
 	// StandardMaterial 的颜色在两条渲染路径上分别以 sRGB 和线性值输入。
 	ALBEDO = OUTPUT_IS_SRGB ? col : pow(col, vec3(2.2));
 	ALPHA = overhead ? max(0.48,opacity) : opacity;
+	if (PROJECTION_MATRIX[3][3] > 0.5) ALPHA *= wall_opacity;
 }

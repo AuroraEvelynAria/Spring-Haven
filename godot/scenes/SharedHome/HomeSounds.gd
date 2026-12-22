@@ -170,6 +170,8 @@ func _synth(kind: String) -> AudioStreamWAV:
 	var melody := [659.25,784.0,587.33,523.25,493.88,392.0,440.0,523.25,587.33,659.25,880.0,784.0,659.25,587.33,523.25,392.0]
 	if kind=="vinyl":
 		count = RATE*8
+	elif kind=="shutter":
+		count = int(RATE*0.24)
 	samples.resize(count*2)
 	var low := 0.0
 	var phase := 0.0
@@ -187,6 +189,11 @@ func _synth(kind: String) -> AudioStreamWAV:
 			value = (sin(note)+0.32*sin(2.003*note))*0.15*exp(-6.4*dt)*minf(1.0,dt*95)
 			value += 0.074*(sin(bass)+0.28*sin(1.5*bass))*sin(PI*fmod(t,2.0)/2)
 			value += low*0.02
+		elif kind=="shutter":
+			for offset in [0.0,0.072]:
+				var dt: float = t-offset
+				if dt>=0:
+					value += (0.21*noise+0.15*sin(TAU*dt*720))*exp(-dt*91)*minf(1,dt*830)
 		elif kind=="chime":
 			var ring := TAU*1318.51*t
 			value = (sin(ring)+0.37*sin(2.71*ring)+0.18*sin(4.22*ring))*0.17*exp(-3.2*t)*minf(1,t*290)

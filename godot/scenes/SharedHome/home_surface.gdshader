@@ -29,6 +29,7 @@ void fragment() {
 	} else {
 		col *= mix(0.67,1.0,smoothstep(0.0,0.55,world.y));
 	}
+	if (finish == 4) EMISSION = vec3(1.0, 0.52, 0.14) * 1.35;
 	ALBEDO = col;
 	ROUGHNESS = 0.9;
 }

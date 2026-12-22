@@ -1,6 +1,6 @@
 extends Node3D
 
-# 全部尺寸按米。俯视只替换墙体上半段，物理世界与第一人称共用。
+# 全部尺寸按米。俯视只改变外墙的显示，物理世界与第一人称共用。
 const SURFACE := preload("res://scenes/SharedHome/home_surface.gdshader")
 const CLOTH := preload("res://shaders/indoor_sheer.gdshader")
 const ART := preload("res://shaders/indoor_print.gdshader")
@@ -9,6 +9,17 @@ const Atmosphere := preload("res://scenes/IndoorRoom/IndoorAtmosphere.gd")
 const Memory := preload("res://scenes/SharedHome/HomeMemory.gd")
 const WALK := 2
 const PLAN := 4
+# 每一面外墙有实体层和过渡层。第一人称、手机与阴影始终使用实体。
+const FADE := preload("res://scenes/SharedHome/home_wall_fade.gdshader")
+const FADE_SHIFT := 4
+const NORTH := 1 << 11
+const SOUTH := 1 << 12
+const WEST := 1 << 13
+const EAST := 1 << 14
+const OVERVIEW := 1 | PLAN
+const SIDES := [NORTH,SOUTH,WEST,EAST]
+const FADE_SECONDS := 0.30
+const FULL_HEIGHT := 2.87
 const ROOMS := ["书房", "卧室", "客厅", "餐厨"]
 const CENTERS := [Vector3(-3.1, 0, -2.2), Vector3(3.1, 0, -2.2), Vector3(-3.1, 0, 2.2), Vector3(3.1, 0, 2.2)]
 const WOOD := "a36a49"
@@ -96,6 +107,38 @@ var _tail := Node3D.new()
 var _pinwheel := Node3D.new()
 var _rotor := Node3D.new()
 var _wind := 0.0
+var _facades := {}
+var _wall_materials := {}
+var _wall_progress := {}
+
+
+# 以侧面为中心淡入淡出，快速转身和双击回正也保留过渡时间。
+func fade_walls(flat: Vector3, delta := 0.0) -> int:
+	var facing := [flat.z,-flat.z,flat.x,-flat.x]
+	var mask := OVERVIEW
+	for i in 4:
+		var side: int = SIDES[i]
+		var goal := inverse_lerp(-0.18,0.20,clampf(facing[i],-0.18,0.20))
+		var last: float = _wall_progress.get(side,goal)
+		var progress := move_toward(last,goal,delta/FADE_SECONDS) if delta>0 else goal
+		if progress>=1.0:
+			mask |= side
+		elif progress>0.0:
+			mask |= side << FADE_SHIFT
+		if _wall_progress.has(side) and progress==last:
+			continue
+		_wall_progress[side] = progress
+		var opacity := smoothstep(0.0,1.0,progress)
+		for material: ShaderMaterial in _wall_materials[side].values():
+			material.set_shader_parameter(&"wall_opacity",opacity)
+		for part: MeshInstance3D in _facades[side]:
+			part.set_instance_shader_parameter(&"wall_opacity",opacity)
+	return mask
+
+
+func _wall_cap(at: Vector3, width: Vector3, side: int) -> void:
+	var cap := _box(at+Vector3.UP*FULL_HEIGHT,width+Vector3(0.012,0.06,0.012),WOOD,side)
+	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func room_at(p: Vector3) -> int:
@@ -107,6 +150,9 @@ func _ready() -> void:
 	cloth.render_priority = 2
 	horizon.shader = HORIZON
 	horizon.render_priority = -6
+	for side in SIDES:
+		_facades[side] = []
+		_wall_materials[side] = {}
 	_shell()
 	_study()
 	_bedroom()
@@ -120,6 +166,33 @@ func _ready() -> void:
 	preload("res://scenes/SharedHome/HomeCatalog.gd").prepare(self)
 	set_layout(0)
 	house.build(self)
+	# 窗饰与窗框共用透明度，避免绕到窗外时饰品悬空。
+	for decor in [_chime,_pinwheel,keepsakes.garland,keepsakes.boat,house.linen]:
+		for part: MeshInstance3D in decor.find_children("*","MeshInstance3D",true,false):
+			part.layers = WALK | NORTH
+	for part: MeshInstance3D in find_children("*","MeshInstance3D",true,false):
+		var side := part.layers & (NORTH|SOUTH|WEST|EAST)
+		if not _facades.has(side):
+			continue
+		var mat := part.get_active_material(0) as ShaderMaterial
+		if mat and mat.shader==SURFACE:
+			# 复用网格和父节点动画，过渡层不写入深度，也不重复投影。
+			var group: Dictionary = _wall_materials[side]
+			if not group.has(mat):
+				var fade := ShaderMaterial.new()
+				fade.shader = FADE
+				fade.set_shader_parameter("tint",mat.get_shader_parameter("tint"))
+				fade.set_shader_parameter("glowing",mat.get_shader_parameter("finish")==4)
+				group[mat] = fade
+			var overlay := MeshInstance3D.new()
+			overlay.mesh = part.mesh
+			overlay.material_override = group[mat]
+			overlay.layers = side << FADE_SHIFT
+			overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part.add_child(overlay)
+		else:
+			part.layers |= side << FADE_SHIFT
+			_facades[side].append(part)
 
 
 func _material(color: String, finish := 0) -> Material:
@@ -183,19 +256,19 @@ func _shell() -> void:
 			["b7825b","bc906f","b98561","c2b49a"][i], 1, 2 if i==3 else 1)
 	# 外墙的窗洞和落地碰撞分开，窗户可透过真实的方向光。
 	for x in [-3.1,3.1]:
-		_window(Vector3(x,0,-4.48),0.0,6.2,3.08,1)
-		_wall(Vector3(x,0,4.48),Vector3(6.2,0,0.16),true)
-	_window(Vector3(-6.28,0,2.2),90.0,4.4,2.32,1)
-	_wall(Vector3(-6.28,0,-2.2), Vector3(0.16,0,4.4),false)
-	_wall(Vector3(6.28,0,-2.2),Vector3(0.16,0,4.4),true)
-	_window(Vector3(6.28,0,2.2),-90.0,4.4,2.32,WALK)
+		_window(Vector3(x,0,-4.48),0.0,6.2,3.08,NORTH)
+		_wall(Vector3(x,0,4.48),Vector3(6.2,0,0.16),SOUTH)
+	_window(Vector3(-6.28,0,2.2),90.0,4.4,2.32,WEST)
+	_wall(Vector3(-6.28,0,-2.2), Vector3(0.16,0,4.4),WEST)
+	_wall(Vector3(6.28,0,-2.2),Vector3(0.16,0,4.4),EAST)
+	_window(Vector3(6.28,0,2.2),-90.0,4.4,2.32,EAST)
 	# 四个宽门洞形成环形动线。南北相通的门靠近中央，横向的门对着过道。
 	for side in [-1.0, 1.0]:
-		_wall(Vector3(side*4.22,0,0),Vector3(3.96,0,0.14),true)
-		_wall(Vector3(side*0.31,0,0),Vector3(0.62,0,0.14),true)
+		_wall(Vector3(side*4.22,0,0),Vector3(3.96,0,0.14))
+		_wall(Vector3(side*0.31,0,0),Vector3(0.62,0,0.14))
 		_portal(Vector3(side*1.43,0,0),false)
-		_wall(Vector3(0,0,side*3.56),Vector3(0.14,0,1.68),true)
-		_wall(Vector3(0,0,side*0.55),Vector3(0.14,0,1.1),true)
+		_wall(Vector3(0,0,side*3.56),Vector3(0.14,0,1.68))
+		_wall(Vector3(0,0,side*0.55),Vector3(0.14,0,1.1))
 		_portal(Vector3(0,0,side*1.91),true)
 	var roof := _box(Vector3(0,2.92,0),Vector3(12.66,0.14,9.08),CREAM,WALK)
 	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -203,14 +276,14 @@ func _shell() -> void:
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
-func _wall(at: Vector3, width: Vector3, cut: bool) -> void:
+func _wall(at: Vector3, width: Vector3, side := 0) -> void:
 	_block(at+Vector3.UP*1.43,width+Vector3.UP*2.86)
-	_box(at+Vector3.UP*1.43,width+Vector3.UP*2.86,"ebd9c3",WALK if cut else 1)
-	if cut:
+	_box(at+Vector3.UP*1.43,width+Vector3.UP*2.86,"ebd9c3",WALK | side)
+	if side!=0:
+		_wall_cap(at,width,side)
+	else:
 		_box(at+Vector3.UP*0.22,width+Vector3.UP*0.44,"eedbc4",PLAN)
 		_box(at+Vector3.UP*0.465,width+Vector3(0.012,0.05,0.012),WOOD,PLAN)
-	else:
-		_box(at+Vector3.UP*2.87,width+Vector3.UP*0.06,WOOD)
 	_box(at+Vector3.UP*0.06,width+Vector3(0.022,0.12,0.022),WOOD)
 
 
@@ -226,13 +299,12 @@ func _portal(at: Vector3, along_z: bool) -> void:
 	_box(at+Vector3.UP*0.004,width+Vector3.UP*0.008,WOOD)
 
 
-func _window(at: Vector3, yaw: float, width: float, opening: float, layer: int) -> void:
+func _window(at: Vector3, yaw: float, width: float, opening: float, facade: int) -> void:
+	var layer := WALK | facade
 	var axis := Basis(Vector3.UP,deg_to_rad(yaw))
 	var span := axis.x.abs() * width + axis.z.abs()*0.16
 	_block(at+Vector3.UP*1.43,span+Vector3.UP*2.86)
-	if layer == WALK:
-		_box(at+Vector3.UP*0.22,span+Vector3.UP*0.44,"ebd9c3",PLAN)
-		_box(at+Vector3.UP*0.46,span+Vector3.UP*0.04,WOOD,PLAN)
+	_wall_cap(at,span,facade)
 	var unit := Node3D.new()
 	unit.position = at
 	unit.basis = axis
@@ -252,13 +324,12 @@ func _window(at: Vector3, yaw: float, width: float, opening: float, layer: int) 
 	_panel(unit,Vector3(0,1.675,0),Vector3(0.044,1.46,0.1),TRIM,layer)
 	_panel(unit,Vector3(0,2.57,0.15),Vector3(opening+0.54,0.035,0.035),TRIM,layer)
 	_panel(unit,Vector3(0,0.93,0.06),Vector3(opening+0.16,0.072,0.29),WOOD,layer)
-	_panel(unit,Vector3(0,0.06,0),Vector3(width,0.12,0.187),WOOD,layer)
-	_panel(unit,Vector3(0,2.87,0),Vector3(width,0.06,0.17),WOOD,layer)
-	if layer != WALK:
-		var scene := QuadMesh.new()
-		scene.size = Vector2(opening+0.14,1.59)
-		var sky := _mesh(unit,scene,Vector3(0,1.675,-0.042),horizon,1)
-		sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_panel(unit,Vector3(0,0.06,0),Vector3(width,0.12,0.187),WOOD)
+	var scene := QuadMesh.new()
+	scene.size = Vector2(opening+0.14,1.59)
+	# 东窗过去只在第一人称可见，保留它原来的室内天空。
+	var sky := _mesh(unit,scene,Vector3(0,1.675,-0.042),horizon,EAST if facade==EAST else layer)
+	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _panel(parent: Node3D, at: Vector3, size: Vector3, color: String, layer := 1) -> MeshInstance3D:
@@ -319,7 +390,7 @@ func _study() -> void:
 	desk_tea.position = Vector3(-3.67,0.77,-3.81)
 	desk_tea.hide()
 	_plant(-5.64,-3.87,"fern")
-	_picture(Vector3(-5.36,1.72,-4.37),0)
+	_picture(Vector3(-5.36,1.72,-4.37),0,WALK | NORTH)
 	_picture(Vector3(-3.84,1.65,-0.1),180,WALK)
 
 
@@ -381,7 +452,7 @@ func _bedroom() -> void:
 		wardrobe.add_child(door)
 		door.position = Vector3(side*0.345,0.08,0.305+side*0.02)
 	_item("sideboard",4.34,-0.36,180,Vector3(1.45,0.68,0.42),"cabinet")
-	_picture(Vector3(5.37,1.73,-4.37),0)
+	_picture(Vector3(5.37,1.73,-4.37),0,WALK | NORTH)
 	_item("round_pouf",5.52,-1.27,0,Vector3(0.52,0.4,0.52),"pouf")
 
 
@@ -733,11 +804,7 @@ func _keepsakes() -> void:
 		var bead := SphereMesh.new()
 		bead.radius = 0.042
 		bead.height = 0.114
-		var light := StandardMaterial3D.new()
-		light.albedo_color = Color("fff0c5")
-		light.emission_enabled = true
-		light.emission = Color("ffbf69")
-		light.emission_energy_multiplier = 1.35
+		var light := _material("fff0c5",4)
 		_mesh(garland,bead,at-Vector3.UP*0.055,light).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	keepsakes["garland"] = garland
 	var boat := Node3D.new()

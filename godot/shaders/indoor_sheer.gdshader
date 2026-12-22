@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
+instance uniform float wall_opacity = 1.0;
 uniform float evening = 0.0;
 uniform float blue_hour = 0.0;
 
@@ -24,4 +25,5 @@ void fragment() {
 	if (abs(UV.y - 0.62) < 0.014) col *= vec3(0.84, 0.66, 0.43);
 	ALBEDO = OUTPUT_IS_SRGB ? col : pow(col, vec3(2.2));
 	ALPHA = hem ? 0.94 : 0.66 - fold * 0.16;
+	if (PROJECTION_MATRIX[3][3] > 0.5) ALPHA *= wall_opacity;
 }

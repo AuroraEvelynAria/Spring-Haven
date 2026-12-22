@@ -478,6 +478,7 @@ func tick(delta: float) -> void:
 
 func _finish() -> void:
 	_memory.breakfast_stage = 3
+	_memory.stories.activity("dishes_ling" if cook==0 else "dishes_nai",_memory.day)
 	_plan.house.sync(_memory.house)
 	if _memory.breakfast_help!=0:
 		_memory.record("breakfast")
@@ -539,6 +540,11 @@ func pose(i: int) -> String:
 	return "idle"
 
 
+func _cloth_position() -> Vector3:
+	var clock: float = _life._clock
+	return _plan.table_at()+Vector3(-0.533+sin(clock*5)*0.078,0.802,0.079+0.069*cos(clock*3))
+
+
 func _move_dishes() -> void:
 	var hand: Node3D = _life.visuals[cook]
 	var weight := 0.0
@@ -552,9 +558,11 @@ func _move_dishes() -> void:
 		weight = 1
 	var to_sink := smoothstep(0.05,1,time) if phase==Phase.WASH else 0.0
 	_tray.visible = weight>0.1 and to_sink<0.88
-	_tray.global_position = hand.to_global(Vector3(0,1.28,0.46)).lerp(Vector3(5.8,0.98,2.23),to_sink)
+	_tray.global_position = hand.to_global(Vector3(0,1.268,0.548)).lerp(Vector3(5.8,0.98,2.23),to_sink)
 	_tray.rotation.y = hand.global_rotation.y
 	_tray.scale = Vector3.ONE*clampf(weight*1.4,0.01,1)
+	if _tray.visible:
+		hand.support(_tray,Vector3(0.157,-0.055,-0.131),smoothstep(0.1,0.69,weight)*(1.0-smoothstep(0.12,0.8,to_sink)))
 	var at_sink := Vector3(5.81,0.967,2.23)
 	for i in 3:
 		var item := _plan.place_settings[i]
@@ -573,7 +581,7 @@ func _move_dishes() -> void:
 			item.visible = (i<2 or _guest) and time<5.5-i*1.57
 	if phase==Phase.SINK or phase==Phase.WASH:
 		_plan.napkin.show()
-		_plan.napkin.global_position = _plan.table_at()+Vector3(-0.525+sin(_life._clock*5)*0.087,0.802,0.094*cos(_life._clock*3))
+		_plan.napkin.global_position = _cloth_position()
 		_plan.napkin.rotation.y = 0.22*sin(_life._clock*6)
 	if phase==Phase.WASH:
 		for j in 3:
@@ -601,7 +609,12 @@ func animate(i: int) -> void:
 			var weight := tempo if phase==Phase.CLEAR else 1.0
 			if phase==Phase.WASH:
 				weight *= 1.0-smoothstep(5.5,6,time)
-			doll.work_at(_plan.table_at()+Vector3(-1.028,0,0.04),_plan.table_at(),weight)
+			doll.work_at(_plan.table_at()+Vector3(-0.988,0,0.019),_plan.table_at(),weight)
+			doll.activity = "wipe"
+			if phase in [Phase.SINK,Phase.WASH]:
+				var cloth := _cloth_position()
+				var grip := cloth+Vector3(-0.062,0.056,0)
+				doll.reach_to(0,grip,weight)
 	if not _life.sleeping[i]:
 		var contact := _life.agents[i].get_node("Contact") as Node3D
 		contact.global_position = Vector3(doll.global_position.x,0.002,doll.global_position.z)
@@ -617,12 +630,17 @@ func animate(i: int) -> void:
 		var toward := -1.0 if i==cook else 1.0
 		var beat := fmod(time+0.55-i*0.71,4.1)
 		var bite := 0.0
+		var pickup := 0.0
+		var holding := false
 		if phase==Phase.EAT and time<12.9:
+			pickup = smoothstep(1.22,1.84,beat)*(1.0-smoothstep(3.18,4.04,beat))
 			bite = smoothstep(1.87,2.92,beat)*(1.0-smoothstep(3.21,4.04,beat))
+			holding = beat>=1.87 and beat<3.18
 		if bite>0.85 and not _hands[i]:
 			cue.emit("bite")
 		_hands[i] = bite>0.85
-		doll.sit(_plan.chairs[_seat(i)].global_position,t,toward,bite,time)
+		doll.sit(_plan.chairs[_seat(i)].global_position,t,toward,bite,time,
+			_plan.place_settings[i].global_position,pickup,holding)
 		if phase==Phase.SIT and _favor!="":
 			_favor_pose(i,doll,toward)
 		if phase==Phase.EAT and _episode=="jam":

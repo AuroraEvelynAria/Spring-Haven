@@ -76,6 +76,8 @@ static func pick(home: Node3D) -> Dictionary:
 
 static func describe(home: Node3D, id: String, key: String, body: Node3D, point: Vector3) -> Dictionary:
 	var dining: bool = body.get_parent()==home.plan.dining
+	if id=="sofa" and home.life.moment.active():
+		return {}
 	if id in SEATS:
 		if dining and home.breakfast.active():
 			return {"action":"join","hint":"加入早餐"}

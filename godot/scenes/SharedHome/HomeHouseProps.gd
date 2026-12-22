@@ -165,9 +165,9 @@ func working(id: String, seconds: float, helped: bool, doll: Node3D) -> void:
 		var toward: Vector3 = plan.stations.nook[0]-at
 		toward.y = 0
 		var lean := smoothstep(0.16,1.52,seconds)*(1.0-smoothstep(3.16,4.0,seconds))
-		var stand := at+toward.normalized()*0.386
-		stand.y = at.y-0.577
-		doll.work_at(stand,at,lean)
+		var stand := at+toward.normalized()*0.492
+		stand.y = 0
+		doll.work_at(stand,at,lean,0.74)
 		doll.reach_to(0,at+Vector3(0.052,0.07,0.054),lean)
 		doll.reach_to(1,at+Vector3(-0.088,0.074,-0.037),lean)
 		var place := smoothstep(0.62,1.88,seconds)
@@ -192,8 +192,10 @@ func working(id: String, seconds: float, helped: bool, doll: Node3D) -> void:
 		linen.visible = seconds<2.3
 	elif id=="supply":
 		grocery.visible = seconds<3.45
-		grocery.global_transform = Transform3D(doll.global_basis.orthonormalized(),doll.to_global(Vector3(0,1.06,0.465)))
+		grocery.global_transform = Transform3D(doll.global_basis.orthonormalized(),doll.to_global(Vector3(0,1.174,0.482)))
 		plan.fridge.supplying(seconds,grocery)
+		if grocery.visible:
+			doll.support(grocery,Vector3(0.16,-0.098,-0.065),1.0-smoothstep(1.21,1.86,seconds))
 
 
 func animate(delta: float, washing: bool) -> void:
