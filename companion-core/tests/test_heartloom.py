@@ -122,6 +122,27 @@ class HeartloomStoreTests(unittest.TestCase):
         self.store.close()
         self.temp.cleanup()
 
+    def test_edit_cannot_move_an_entry_between_saves(self):
+        entry = self.store.put_memory({"save_id": "save-1", "content": "窗边的栀子花"})
+        with self.assertRaises(MemoryStoreError):
+            self.store.put_memory(dict(entry, save_id="save-2", content="桌上的水杯"))
+        self.assertEqual(self.store.memory_count("save-2"), 0)
+        rows = self.store.recall(save_id="save-1", role_id="ling", query="栀子花")
+        self.assertEqual([r["content"] for r in rows], [entry["content"]])
+
+    def test_only_content_changes_invalidate_embeddings(self):
+        entry = self.store.put_memory({"save_id": "save-1", "content": "窗边的栀子花"})
+        mid = entry["memory_id"]
+        self.store.update_memory_embedding(mid, [1, 0], "test")
+        self.store.put_memory(dict(entry, title="窗台"))
+        self.assertFalse(self.store.memories_without_embedding("save-1"))
+        self.store.put_memory(dict(entry, content="刚晾好的衣服"))
+        pending = self.store.memories_without_embedding("save-1", model="test")
+        self.assertEqual([r["memory_id"] for r in pending], [mid])
+        self.assertFalse(self.store.recall_pool(
+            save_id="save-1", role_id="ling", query="xyz", query_vector=[1, 0], embedding_model="test",
+        ))
+
     def test_rejects_database_created_by_newer_version(self):
         self.store.close()
         connection = sqlite3.connect(self.path)

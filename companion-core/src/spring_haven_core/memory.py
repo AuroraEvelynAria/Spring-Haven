@@ -936,7 +936,7 @@ class HeartloomStore:
                 (memory_id,),
             ).fetchone()
             created_at = int(existing["created_at"]) if existing else now
-            self._connection.execute(
+            write = self._connection.execute(
                 """
                 INSERT INTO memory_entries (
                     memory_id, save_id, scope_role_id, kind, title, content,
@@ -946,11 +946,14 @@ class HeartloomStore:
                     world_created_at, world_updated_at, is_second_hand, intrinsic
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(memory_id) DO UPDATE SET
-                    save_id = excluded.save_id,
                     scope_role_id = excluded.scope_role_id,
                     kind = excluded.kind,
                     title = excluded.title,
                     content = excluded.content,
+                    embedding_json = CASE WHEN memory_entries.content = excluded.content
+                                          THEN memory_entries.embedding_json END,
+                    embedding_model = CASE WHEN memory_entries.content = excluded.content
+                                           THEN memory_entries.embedding_model ELSE '' END,
                     trigger_terms_json = excluded.trigger_terms_json,
                     always_active = excluded.always_active,
                     priority = excluded.priority,
@@ -963,6 +966,7 @@ class HeartloomStore:
                     enabled = excluded.enabled,
                     world_updated_at = excluded.world_updated_at,
                     intrinsic = MAX(memory_entries.intrinsic, excluded.intrinsic)
+                WHERE memory_entries.save_id = excluded.save_id
                 """,
                 (
                     memory_id,
@@ -990,6 +994,8 @@ class HeartloomStore:
                     intrinsic,
                 ),
             )
+            if write.rowcount != 1:
+                raise MemoryStoreError("memory_id does not belong to this save")
             self._connection.execute("DELETE FROM memory_terms WHERE memory_id = ?", (memory_id,))
             explicit = set(triggers)
             weighted_terms = _extract_terms(content)
@@ -1446,17 +1452,16 @@ class HeartloomStore:
                 scored.append((score, row, tier))
         scored.sort(key=lambda item: (item[2], -item[0], -int(item[1]["updated_at"])))
         scored = [(score, row) for score, row, _tier in scored]
-        # 仅对自动入库的对话用户记忆按内容去重:唤醒奖励会让重复互动的记忆
-        # 越来越强,不去重时召回集会被同一模板刷屏,直接放大模型复读倾向。
-        # manual / exchange 等来源的内容重复可能是合法的独立条目,不参与合并。
-        seen_user_turn_contents: set[str] = set()
+        # 小家的同一事件可以发生多次。逐日历史仍保留，召回时每种相同正文
+        # 只取排序最高的一条。不同来源、手写记忆和角色交换记录互不挤占。
+        seen_contents: set[tuple[str, str]] = set()
         deduped: list[tuple[float, sqlite3.Row]] = []
         for score, row in scored:
-            if str(row["source"]) == "conversation_user":
-                content_key = str(row["content"])
-                if content_key in seen_user_turn_contents:
+            if row["source"] in ("conversation_user", "shared_home"):
+                content_key = (str(row["source"]), str(row["content"]))
+                if content_key in seen_contents:
                     continue
-                seen_user_turn_contents.add(content_key)
+                seen_contents.add(content_key)
             deduped.append((score, row))
         # ADR-014:recall_decay = R(t) 可提取性(0.5^(age/有效半衰期)),
         # 供记忆网络展示衰减曲线;不影响既有排序通道
@@ -1612,12 +1617,20 @@ class HeartloomStore:
                 (lifecycle, self.world_now(str(row["save_id"])), memory_id),
             )
 
-    def update_memory_embedding(self, memory_id: str, vector: list[float], model: str) -> None:
+    def update_memory_embedding(
+        self, memory_id: str, vector: list[float], model: str, *,
+        expected_content: str | None = None, save_id: str | None = None,
+    ) -> bool:
+        """Discard a delayed embedding if the entry changed while the provider ran."""
         with self._lock, self._connection:
-            self._connection.execute(
-                "UPDATE memory_entries SET embedding_json = ?, embedding_model = ? WHERE memory_id = ?",
-                (_json([round(float(item), 6) for item in vector]), _clean_text(model, 80), memory_id),
+            write = self._connection.execute(
+                """UPDATE memory_entries SET embedding_json = ?, embedding_model = ?
+                   WHERE memory_id = ? AND (? IS NULL OR save_id = ?)
+                     AND (? IS NULL OR content = ?)""",
+                (_json([round(float(item), 6) for item in vector]), _clean_text(model, 80),
+                 memory_id, save_id, save_id, expected_content, expected_content),
             )
+            return write.rowcount == 1
 
     def memories_without_embedding(
         self, save_id: str, limit: int = 16, model: str | None = None
@@ -3041,16 +3054,18 @@ class HeartloomStore:
         source_event_id: str,
         scope_role_id: str = SHARED_SCOPE,
         include_disabled: bool = False,
+        active_only: bool = False,
     ) -> dict[str, Any] | None:
-        """By default only return active entries. Imports also respect disabled entries."""
+        """Imports check existence across lifecycles. Dialogue requires active entries."""
         with self._lock:
             row = self._connection.execute(
                 """
                 SELECT * FROM memory_entries
                 WHERE save_id = ? AND source = ? AND source_event_id = ?
                   AND scope_role_id = ? AND (enabled = 1 OR ?)
+                  AND (NOT ? OR lifecycle = 'active')
                 """,
-                (save_id, source, source_event_id, scope_role_id, include_disabled),
+                (save_id, source, source_event_id, scope_role_id, include_disabled, active_only),
             ).fetchone()
         return self._memory_row(row) if row else None
 

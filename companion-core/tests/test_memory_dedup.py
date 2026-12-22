@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from spring_haven_core import home_exchange
 from spring_haven_core.memory import HeartloomStore
 
 try:  # discover 模式可直接导入;单模块直跑时回退包路径
@@ -87,6 +88,20 @@ class UserTurnDedupTests(unittest.TestCase):
         )
         matching = [item for item in recalled if "主人喂你吃了东西" in str(item.get("content", ""))]
         self.assertEqual(len(matching), 1, "召回不应被逐字重复的记忆刷屏")
+
+    def test_repeated_home_stories_keep_their_dates_but_share_one_recall_slot(self):
+        events = [[day, "leafmark"] for day in range(1, 11)] + [[11, "jam"]]
+        batch = dict(save_id="save-1", events=events)
+        self.assertEqual(home_exchange.remember(self.store, batch), 22)
+        self.assertEqual(home_exchange.remember(self.store, batch), 0)
+        for role in ("ling", "nai"):
+            rows = self.store.recall(
+                save_id="save-1", role_id=role, query="红叶书签和草莓书签", limit=5,
+            )
+            self.assertEqual(len(rows), 2)
+            self.assertEqual({r["scope_role_id"] for r in rows}, {role})
+            self.assertEqual({r["source_event_id"].split("-")[1] for r in rows}, {"leafmark", "jam"})
+        self.assertEqual(self.store.memory_count("save-1"), 22)
 
     def test_consolidate_merges_existing_duplicates(self):
         ids = []

@@ -2105,10 +2105,11 @@ class CompanionService:
                 )
                 return total
             for row, vector in zip(rows, vectors, strict=True):
-                self.memory.update_memory_embedding(
-                    row["memory_id"], vector, str(profile.model)
-                )
-                total += 1
+                if self.memory.update_memory_embedding(
+                    row["memory_id"], vector, str(profile.model),
+                    save_id=sid, expected_content=row["content"],
+                ):
+                    total += 1
         return total
 
     def apply_memory_lifecycle(self) -> dict[str, int]:
