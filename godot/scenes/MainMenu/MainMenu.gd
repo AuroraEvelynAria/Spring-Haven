@@ -932,7 +932,7 @@ func _on_life_lab_pressed() -> void:
 
 
 func _on_studio_pressed() -> void:
-	# 角色工坊是纯表现层(不读写存档),不需要 is_state_loaded 闸
+	# 角色档案属于本机而非某个旅程，不需要 is_state_loaded 闸
 	_set_navigation_disabled(true)
 	UI.switch_scene("res://scenes/CharacterStudio/CharacterStudio.tscn")
 

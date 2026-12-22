@@ -5,6 +5,7 @@ const ARCHIVE_SCENE := preload("res://scenes/ConversationArchive/ConversationArc
 const MEMORY_NETWORK_SCENE := preload("res://scenes/MemoryNetwork/MemoryNetworkPanel.tscn")
 const LIFE_REVIEW_SCRIPT := preload("res://scenes/LifeReview/LifeReviewPanel.gd")
 const HOUSE_EDITOR_SCRIPT := preload("res://scenes/HouseEditor/HouseLayoutEditor.gd")
+const ResidentProfiles := preload("res://scripts/domain/ResidentProfiles.gd")
 const PORTRAIT_RIG_SCENE := preload("res://scenes/Portrait/PortraitRig2D.tscn")
 const LIVE2D_RIG_SCRIPT := preload("res://scripts/ui/Live2DRig.gd")
 const EXPLORATION_SCENE_PATH := "res://scenes/Exploration/ExplorationWorld.tscn"
@@ -835,6 +836,7 @@ func _refresh_sidebar() -> void:
 			_portrait_rig.queue_free()
 			_portrait_rig = fallback_rig
 		_portrait_rig.call("set_role", _current_role)
+		ResidentProfiles.show_portrait(_stage_portrait_holder,_portrait_rig,_current_role)
 		_portrait_rig.call("set_body_state", LifeSim.build_role_state(_current_role))
 	_refresh_stage_identity()
 	_hud_life_plate = _hud_life_plate_build()

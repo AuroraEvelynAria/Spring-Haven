@@ -5,6 +5,7 @@ import math
 from typing import Any
 
 from .roles import RoleDefinition, RoleRegistry
+from .resident_profile import context as profile_context
 
 
 RUNTIME_OPEN = '<spring_haven_runtime_context version="1">'
@@ -222,6 +223,9 @@ class PromptComposer:
         mood: dict[str, float] | None = None,
     ) -> list[dict[str, str]]:
         result: list[dict[str, str]] = []
+        preferences = profile_context(state.get("studio_profile"))
+        if preferences:
+            result.append({"role": "user", "content": preferences})
         transcript = self._quoted_history(history)
         if transcript:
             result.append(

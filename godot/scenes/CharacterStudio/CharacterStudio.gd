@@ -2,9 +2,8 @@ extends Control
 
 ## 角色工坊(CAS 式预览台,参考模拟人生「新建市民」的左右布局):
 ## 左列 = 角色选择 / 表情盘 / 表演测试 / 后端信息,右侧 = 大幅立绘实时预览。
-## 纯表现层:走与 GameWorld 完全相同的立绘工厂(Live2DRig.create_for_role,
-## 失败回退 PortraitRig2D)与同一套调用面(set_role/set_expression/
-## set_thinking/speak/get_manifest_summary),不读写存档,不影响任何模拟状态。
+## 默认形象走与旅程相同的动态立绘工厂。自定义头像只覆盖显示；
+## 档案按角色保存在本机，跨旅程使用，不改动旧旅程或角色 ID。
 
 const PORTRAIT_RIG_SCENE := preload("res://scenes/Portrait/PortraitRig2D.tscn")
 const LIVE2D_RIG_SCRIPT := preload("res://scripts/ui/Live2DRig.gd")
@@ -18,6 +17,8 @@ const EXPRESSION_LABELS := {
 }
 const PREVIEW_SIZE := Vector2(620, 740)
 
+const Profiles := preload("res://scripts/domain/ResidentProfiles.gd")
+var editor := preload("res://scenes/CharacterStudio/ProfileEditor.gd").new()
 var _current_role := "ling"
 var _current_expression := "neutral"
 var _rig: Control = null
@@ -31,6 +32,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_background()
 	_build_layout()
+	add_child(editor)
+	editor.applied.connect(_set_role)
 	_set_role("ling")
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -77,7 +80,7 @@ func _build_layout() -> void:
 	title.add_theme_color_override("font_color", Color(data.primary, 0.95))
 	header.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "· 立绘与表情预览"
+	subtitle.text = "· 住户档案与形象"
 	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", Color(data.secondary, 0.66))
 	header.add_child(subtitle)
@@ -90,6 +93,11 @@ func _build_layout() -> void:
 	back_button.add_theme_font_size_override("font_size", 13)
 	back_button.add_theme_color_override("font_color", Color(data.text, 0.9))
 	back_button.pressed.connect(func(): UI.switch_scene(MAIN_MENU_SCENE))
+	var edit := Button.new()
+	edit.name = "EditResident"
+	edit.text = "编辑形象与性格"
+	edit.pressed.connect(func(): editor.edit(_current_role))
+	header.add_child(edit)
 	header.add_child(back_button)
 
 	# 主体:左列(工坊面板) + 右侧(预览)
@@ -113,7 +121,11 @@ func _build_side_panel() -> PanelContainer:
 	)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
-	panel.add_child(content)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
 
 	# 角色选择
 	content.add_child(_section_title("角色"))
@@ -168,7 +180,8 @@ func _build_side_panel() -> PanelContainer:
 	speak_button.add_theme_color_override("font_color", Color(data.text, 0.88))
 	speak_button.pressed.connect(func():
 		if is_instance_valid(_rig):
-			_rig.call("speak", "主人，今天也见到你了呢。", 3.0)
+			var address: String = Profiles.profile(_current_role).address
+			_rig.call("speak", (address if address!="" else "主人")+"，今天也见到你了呢。", 3.0)
 	)
 	action_row.add_child(speak_button)
 	_thinking_toggle = CheckButton.new()
@@ -207,12 +220,14 @@ func _build_preview_panel() -> PanelContainer:
 	panel.add_theme_stylebox_override(
 		"panel", _panel_style(Color(data.text, 0.02), Color(data.text, 0.08), 16, 12)
 	)
-	var center := CenterContainer.new()
+	var center := MarginContainer.new()
 	panel.add_child(center)
 	# 立绘挂架:固定取景框(上半身构图),Live2D 与 2D 立绘都按满框渲染
 	_rig_holder = Control.new()
 	_rig_holder.name = "RigHolder"
-	_rig_holder.custom_minimum_size = PREVIEW_SIZE
+	_rig_holder.custom_minimum_size = Vector2(180,240)
+	_rig_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rig_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rig_holder.clip_contents = true
 	center.add_child(_rig_holder)
 	return panel
@@ -250,6 +265,7 @@ func _replace_rig() -> void:
 	# 普通立绘默认是小玲；两种后端都先绑定角色，再恢复工坊选择的表情。
 	_rig.call("set_role", _current_role)
 	_rig.call("set_expression", _current_expression)
+	Profiles.show_portrait(_rig_holder,_rig,_current_role)
 	_refresh_info()
 
 func _refresh_info() -> void:
@@ -272,6 +288,8 @@ func _refresh_info() -> void:
 				break
 			lines.append("%s: %s" % [str(key), str(summary[key])])
 			shown += 1
+	if Profiles.asset(_current_role,"portrait")!="":
+		lines = ["当前：自定义静态 PNG","恢复原形象后可预览动态表情。"]
 	_info_label.text = "\n".join(lines)
 	_info_label.add_theme_color_override("font_color", Color(data.secondary, 0.78))
 
