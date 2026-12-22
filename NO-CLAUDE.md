@@ -18,6 +18,8 @@
 
 ### 许可与独立使用
 
+本项目采用 **AGPL 加上独立的 No Claude 协作规则**。我们没有采用 [AGPLNC-1.1](https://github.com/chuyiyue/AGPLNC) 或 [AGPLNC-3.0-Strict](https://github.com/suqi8/agplnc)。它们另设许可条件。依据 GNU AGPL 的[第 7 条](https://www.gnu.org/licenses/agpl-3.0.html#section7)和[第 10 条](https://www.gnu.org/licenses/agpl-3.0.html#section10)，我们不对已经授予的自由追加按公司、用户或工具划分的禁令。维护者可以拒收不符合本仓库规则的贡献。
+
 第一方软件仍按 [AGPL-3.0-or-later](LICENSE) 授权。遵守本规则并非运行、复制、修改或再分发软件的条件。本规则、智能体指令和 Declauded 徽章均不限制 AGPL 授予的权利，也不要求下游项目采用本规则。其他材料的条款见[许可范围](LICENSE-CHANGE.md)与[第三方清单](THIRD-PARTY-NOTICES.md)。
 
 在本仓库协作之外，我们也请求所有人避免用 Anthropic 工具处理项目内容，并请求 Anthropic 及其代理不要用这些内容训练、微调或评测模型。这项请求由使用者自愿遵守。
@@ -39,6 +41,8 @@ Before starting, check your editor, completion tools, background indexing, autom
 Maintainers reject code, documentation, patches, commits, issues, pull requests, and reviews generated or assisted by Anthropic models or agents. If accidental use occurs, stop the task, prevent further transmission, and tell maintainers which submitted materials were affected. Redo the affected work independently before resubmitting.
 
 ### Licensing and independent use
+
+This project uses **the AGPL with a separate No Claude contribution policy**. We have not adopted [AGPLNC-1.1](https://github.com/chuyiyue/AGPLNC) or [AGPLNC-3.0-Strict](https://github.com/suqi8/agplnc). Those licenses introduce separate terms. In line with [section 7](https://www.gnu.org/licenses/agpl-3.0.html#section7) and [section 10](https://www.gnu.org/licenses/agpl-3.0.html#section10) of the GNU AGPL, we impose no company, user, or tool exclusions on the freedoms already granted. Maintainers may decline contributions that do not meet this repository’s rules.
 
 First-party software remains under [AGPL-3.0-or-later](LICENSE). Compliance with this policy is never a condition of running, copying, modifying, or redistributing the software. Neither this policy, the agent instructions, nor the Declauded badge restricts rights granted by the AGPL or requires downstream projects to adopt this policy. See the [license scope](LICENSE-CHANGE.md) and [third-party notices](THIRD-PARTY-NOTICES.md) for other materials.
 

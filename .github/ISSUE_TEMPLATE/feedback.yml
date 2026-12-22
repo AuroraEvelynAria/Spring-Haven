@@ -1,0 +1,25 @@
+name: Feedback / 问题与建议
+description: Report a bug, suggest a change, or ask a question. / 反馈问题、提出建议或提问。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read the [No Claude policy / 协作规则](https://github.com/AuroraEvelynAria/Spring-Haven/blob/main/NO-CLAUDE.md).
+        This policy governs participation here and adds no conditions to the AGPL.
+        本规则仅适用于本仓库协作，不对 AGPL 授予的权利附加条件。
+  - type: textarea
+    id: details
+    attributes:
+      label: Details / 具体内容
+      description: |
+        For bugs, include the version, steps and expected result. Remove API keys and private data.
+        报告问题时请附上版本、复现步骤和预期结果。请先删去密钥及私人信息。
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: No Claude
+      options:
+        - label: I prepared this issue without Anthropic models or agents, including Claude and Claude Code. / 我没有使用 Claude、Claude Code 或其他 Anthropic 模型或智能体协助准备此 Issue。
+          required: true
