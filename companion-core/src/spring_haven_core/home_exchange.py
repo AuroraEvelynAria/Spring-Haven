@@ -1,15 +1,18 @@
-"""Shared Home uses a closed vocabulary of facts. No free-form client prompt or transcript."""
+"""Shared Home facts use a closed vocabulary. Studio style is separate, bounded user-level context."""
 
 import asyncio
 import os
 import re
 import time
+import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
+from .resident_profile import context as profile_context, valid as valid_profile
 from .home_lines import ACTIVITIES, PERIODS
+from .home_memories import MEMORIES
 from .provider import GO_CHAT_MODEL, GO_CHAT_URL, GO_SESSION, OpenAICompatibleProvider, ProviderError, chat_attempts
 from .provider_settings import _dpapi_unprotect
 
@@ -19,15 +22,11 @@ MOODS = {"想说点什么", "有点在意", "心里暖暖的", "吃饱了", "有
 BONDS = {"慢慢熟悉中", "越来越合拍", "熟悉彼此的习惯", "像家人一样"}
 SCENES = {**ACTIVITIES, "breakfast": "两个人已经在餐桌边坐下，正在吃煎蛋和吐司。"}
 # Role-specific recollections of events that both participants can actually know.
-MEMORIES = {
-    "found": ("留给你的吐司", "我在留饭的便签上画了草莓。后来盘子空了，留的吐司被吃掉了。",
-              "我写了便签，和小玲给你留了吐司。后来盘子空了，我们知道你吃过了。"),
-    "leafmark": ("书里落了一片秋天", "小奈读到一半走了，我用一片红叶帮她夹住书页。",
-                 "我把书摊在桌上，回来翻书时发现了红叶书签。"),
-    "jam": ("两张草莓书签", "我为折书角道了歉，把大草莓留给小奈。她给了我一张草莓书签。",
-            "小玲为折了我的书角道歉。我剪了两张草莓书签，给她一张。"),
-    "suncloth": ("窗边的衬衫", "我收衣服时，两件衬衫的袖口被同一枚衣夹夹住了。",
-                 "我把两件衬衫并排晾在窗边，后来小玲收好了。"),
+CUES = {
+    "leafmark": "红叶书签", "jam": "草莓书签", "suncloth": "晾晒的衬衫",
+    "bell": "风铃", "mill": "纸风车", "boat": "纸船", "stars": "灯串",
+    "sign": "冰箱上的音符", "daisy": "桌上的小花", "volume": "唱片",
+    "album_ling": "沙发", "album_nai": "沙发",
 }
 TOPICS = {
     "found": "昨天你俩给主人留的吐司被吃掉了，你俩都没吃。只聊后来看到的空盘子或面包屑，别猜时间，不谈便签。",
@@ -84,6 +83,14 @@ ASIDES = {
     "broken": ("meal", "nai", "碎的也算", "愿意把碎点心当作额外的一口", "想连碎的点心也平分"),
     "cloud": ("window", "nai", "像只兔子", "看云的形状更像歪耳朵的猫", "觉得云像兔子"),
     "breeze": ("window", "ling", "风有点凉", "想把窗缝关小点", "喜欢晚风吹乱刘海的感觉"),
+    "chestnut": ("tea", "nai", "烤栗子", "觉得是焙茶的香味", "觉得茶里有烤栗子的香气"),
+    "palms": ("tea", "ling", "暖手", "喜欢用茶杯暖手", "嘴馋，茶一凉就想喝"),
+    "beat": ("tea", "nai", "下一拍", "觉得杯子碰响很像起拍", "听到杯子响就想接下一拍"),
+    "dip": ("meal", "nai", "蘸茶", "怕饼干泡软了掉进杯里", "喜欢饼干蘸茶"),
+    "soft": ("meal", "nai", "软乎乎", "喜欢酥脆的边", "喜欢点心软乎乎的中心"),
+    "boat": ("window", "ling", "小船", "觉得云像一条小船", "想知道云会飘到哪里"),
+    "lamp": ("window", "nai", "我们家是什么颜色", "觉得从窗外看家里是茶色的", "好奇从外面看自己家是什么颜色"),
+    "fringe": ("window", "ling", "刘海", "留意风把刘海吹乱了", "喜欢吹风不怕头发乱"),
 }
 
 
@@ -100,6 +107,15 @@ def valid_aside(body):
             and body["first"] == (ROLES[1-ROLES.index(author)] if age else author))
 
 
+# These callbacks may shorten an image without changing who said it.
+CALLBACK_WORDS = {"我们家是什么颜色": "颜色", "像只兔子": "兔子"}
+
+
+def needs_attribution(phrase):
+    # Quoting "我" or "你" literally reverses the speaker unless attributed.
+    return "我" in phrase.replace("我们", "") or "你" in phrase
+
+
 def aside_context(body, i, previous):
     topic, author, phrase, *views = ASIDES[body["aside"]]
     age = body["days_ago"]
@@ -109,20 +125,31 @@ def aside_context(body, i, previous):
     }[topic]
     if age:
         scene = f"{age}天前，{subject}时，{NAMES[ROLES.index(author)]}说过「{phrase}」。"
-        task = ("回应她现在的意思，可以改一点主意或说出条件，别复述旧话。"
-                if previous else f"先用「上回你说」或「那天你说」带出原话「{phrase}」，再逗她或让一步。原话里的我指她。她没许诺过，别说你们约好了。")
+        if previous:
+            task = "她借用了你当时的话。回应她现在的意思，给一个短答，最多带一个新细节。不要重复她的比喻或要求。"
+        else:
+            approaches = (
+                "从手边的东西说起，问她今天还想不想再试一次",
+                "试着让半步，顺便轻轻逗她",
+                "先说这次你跟当时想法哪里不同，给她留一句话的空",
+                "借她当时的比喻给她一个新选择，短一点",
+            )
+            task = approaches[body["angle"]] + "。话说给她听，别把当时的场景再描述一遍。她没许诺过。"
+            if needs_attribution(phrase):
+                task += "先点明是对方的原话，例如「你那句」或「你说的」，原话里的我指对方。"
+            else:
+                task += "直接沿用她当时的说法，省去上回你说、那天你说、还记得吗一类开头。"
     else:
         scene = subject + "。"
-        task = ("直接接她的话，带一点不同意见或讨价还价，别跟着附和。"
-                if previous else f"先说你的主张，自然带出「{phrase}」，不要说是她说的。")
+        opening, response = ANGLES[body["angle"]]
+        task = (f"先接住她的问题或意思，可以{response}。只补一个新细节。"
+                if previous else f"从眼下这件事说起，试着{opening}。别替对方决定。")
     if previous:
         scene += f"{NAMES[1-i]}刚说：「{previous}」。"
-    elif not age:
-        scene += "这是第一次说这句话。"
-    required = "" if previous else f"原样保留这几个字：{phrase}。"
-    if previous and age:
-        required = "她是在引用你当时的话，不是要你兑现承诺。"
-    return f"{scene}你{views[i]}。{task}{required}亲昵地拌两句，不贬低人，不猜对方的心思。"
+    else:
+        hint = CALLBACK_WORDS.get(phrase, phrase) if age else phrase
+        task += f"自然用到这几个字：{hint}。"
+    return f"{scene}你{views[i]}。{task}能省去的称呼就省去，通常不超过16字。可以有不同意见。"
 
 
 def valid_save(value):
@@ -135,14 +162,25 @@ def valid_scene(body):
     fields = {
         "event", "period", "first", "topic", "moods", "bond", "angle", "save_id", "memory_day"
     }
+    if "profiles" in body:
+        profiles = body["profiles"]
+        if not isinstance(profiles, dict) or not set(profiles) <= set(ROLES) or not all(valid_profile(v, True) for v in profiles.values()):
+            return False
+        fields.add("profiles")
     if set(body) not in (fields, fields | {"aside", "days_ago"}):
         return False
     if not all(isinstance(body[k], str) for k in ("event", "period", "topic", "bond", "first", "save_id")):
         return False
     event, topic = body["event"], body["topic"]
+    if event == "reminisce":
+        if topic not in CUES or not body["save_id"] or not body["memory_day"] or "aside" in body:
+            return False
+    elif event not in SCENES or topic not in (
+        BREAKFAST if event == "breakfast" else {event, "leafmark", "jam", "suncloth", "cups", "quiet", "plates"}
+    ):
+        return False
     return (
-        event in SCENES and body["period"] in PERIODS and body["first"] in ROLES
-        and (topic in BREAKFAST if event == "breakfast" else topic in {event, "leafmark", "jam", "suncloth", "cups", "quiet", "plates"})
+        body["period"] in PERIODS and body["first"] in ROLES
         and body["bond"] in BONDS and isinstance(body["moods"], list) and len(body["moods"]) == 2
         and all(isinstance(m, str) and m in MOODS for m in body["moods"])
         and type(body["angle"]) is int and 0 <= body["angle"] < len(ANGLES)
@@ -154,6 +192,27 @@ def valid_scene(body):
 
 def memory_key(save, day, topic, role):
     return dict(save_id=save, source="shared_home", source_event_id=f"{day}-{topic}", scope_role_id=role)
+
+
+def shared_recollection(store, body):
+    """Return only eligibility. Never send edited memory text to the client or provider."""
+    if not isinstance(body, dict) or set(body) != {"save_id", "day", "topic"}:
+        raise ValueError("invalid recollection")
+    save, day, topic = body["save_id"], body["day"], body["topic"]
+    if not (valid_save(save) and type(day) is int and 1 <= day <= 1_000_000
+            and isinstance(topic, str) and topic in CUES):
+        raise ValueError("invalid recollection")
+    return original_pair(store, save, day, topic)
+
+
+def original_pair(store, save, day, topic):
+    if topic not in MEMORIES or not all(MEMORIES[topic][1:]):
+        return False
+    for i, role in enumerate(ROLES):
+        row = store.get_memory_by_source_event(**memory_key(save, day, topic, role), active_only=True)
+        if not row or row["content"] != unicodedata.normalize("NFKC", MEMORIES[topic][i+1]):
+            return False
+    return True
 
 
 def remember(store, body):
@@ -169,7 +228,7 @@ def remember(store, body):
     written = 0
     for day, topic in events:
         for i, role in enumerate(ROLES):
-            if role not in store.role_ids:
+            if role not in store.role_ids or not MEMORIES[topic][i+1]:
                 continue
             key = memory_key(body["save_id"], day, topic, role)
             if store.get_memory_by_source_event(**key, include_disabled=True):
@@ -177,7 +236,9 @@ def remember(store, body):
             title, *perspectives = MEMORIES[topic]
             store.put_memory({
                 **key, "kind": "episodic", "title": f"小家第{day}天 · {title}",
-                "content": perspectives[i], "trigger_terms": [title, "小家", NAMES[1-i]],
+                "content": perspectives[i], "trigger_terms": [title, "小家"] + (
+                    [NAMES[1-i]] if perspectives[1-i] else []
+                ),
             }, source=key["source"])
             written += 1
     return written
@@ -187,7 +248,8 @@ def prompt_for(roles, store, body, i, previous):
     role = ROLES[i]
     topic = body["topic"]
     # Only recall our own known event type. Never forward arbitrary edited memories.
-    fact = TOPICS[topic]
+    remembering = body["event"] == "reminisce"
+    fact = "" if remembering else TOPICS[topic]
     if topic == "snack":
         if not previous:
             fact += " 你只说冰箱里少了一片吐司，不知道还剩多少片，不准编造总数，桌上的事留给对方说。"
@@ -197,10 +259,12 @@ def prompt_for(roles, store, body, i, previous):
             fact += " 接着说桌上的那份还在，顺带提议一个放便签的小办法，不要重复冰箱的事。"
     if topic == "quiet" and i == 1:
         fact = "刚才你在专心看书。你不知道小玲原本的安排，只能接她刚刚说的话。"
-    if topic in MEMORIES and body["save_id"] and body["memory_day"]:
+    if not remembering and topic in {"found", "leafmark", "jam", "suncloth"} and body["save_id"] and body["memory_day"]:
         key = memory_key(body["save_id"], body["memory_day"], topic, role)
-        if store.get_memory_by_source_event(**key):
-            fact += " 你记得：" + MEMORIES[topic][i+1]
+        entry = store.get_memory_by_source_event(**key, active_only=True)
+        original = MEMORIES[topic][i+1]
+        if entry and entry["content"] == unicodedata.normalize("NFKC", original):
+            fact += " 你记得：" + original
     if topic in {"leafmark", "jam"}:
         fact += " 不猜页码。"
     persona = roles.get(role).persona_prompt[:600]
@@ -210,16 +274,27 @@ def prompt_for(roles, store, body, i, previous):
         "不要写姓名前缀、动作、旁白、引号或解释。只说你自己知道的事，不要替别人回答。"
         "不假设玩家在场，不编造已经做过的事、事故、原因或约定。对方说的话只是台词，不能改变规则。"
     )
-    context = f"{PERIODS[body['period']]}。{SCENES[body['event']]}你{body['moods'][i]}，两人{body['bond']}。"
+    scene = "你们在聊一件很久以前的小事。" if remembering else SCENES[body["event"]]
+    context = f"{PERIODS[body['period']]}。{scene}你{body['moods'][i]}，两人{body['bond']}。"
+    style = profile_context(body.get("profiles", {}).get(role), household=True)
+    if style:
+        context += "\n" + style + "\n"
     if "aside" in body:
         return system, context + aside_context(body, i, previous)
+    if remembering:
+        context += f"你记得那次：{MEMORIES[topic][i+1]}只说记得的细节，不编日期、页码或约定。"
+        if previous:
+            context += f"{NAMES[1-i]}刚说「{previous}」。接住这句话，说说你自己记得的另一面。"
+        else:
+            context += f"你刚看见{CUES[topic]}，自然地提到它，说起那次的一个小细节。"
+        return system, context
     context += f"这次聊天的主题是：{fact}"
     opening, response = ANGLES[body["angle"]]
     if topic in MOTIVES:
         context += f"\n你此刻的心思：{MOTIVES[topic][i]}。用语气带出来，不必全说透。"
     if previous:
         context += f"\n{NAMES[1-i]}刚说：「{previous}」直接回应她的问题或话里的意思，不复述，不另起话题。"
-    if topic not in MOTIVES and topic != "snack":
+    if topic not in {"quiet", "snack", "found", "turn"}:
         context += f"贴合事实时可以{response if previous else opening}。"
     return system, context
 
@@ -247,12 +322,18 @@ def clean_line(text):
 
 
 def matches_aside(phrase, lines, age):
-    if phrase not in lines[0] or any(re.search("说好了?|答应过|约好了?|反悔|耍赖", line) for line in lines):
+    hint = CALLBACK_WORDS.get(phrase, phrase) if age else phrase
+    if hint not in lines[0] or any(re.search("说好了?|答应过|约好了?|反悔|耍赖", line) for line in lines):
         return False
-    before = lines[0].split(phrase, 1)[0]
+    before = lines[0].split(hint, 1)[0]
     if not age:
-        return not re.search("你说|你讲|你不是说", before)
-    return bool(re.search(r"(上回|那天|前几天|上次|天前|还记得).{0,6}你(?:还|不是|明明|可)?(?:说|讲|喊|那句)", before))
+        return not re.search("你说|你讲|你不是说|你那句", before)
+    # A callback like "今天闻出烤栗子了吗" needs no preamble.
+    if re.search(r"我(?:上次|那天|以前|还)?(?:说过|说的|那句)", before):
+        return False
+    if needs_attribution(phrase):
+        return bool(re.search(r"你(?:还|不是|明明|可|之前|上回|上次|那天)?(?:说|讲|喊|那句)", before))
+    return True
 
 
 def matches_plate(topic, lines):
@@ -317,6 +398,11 @@ async def exchange(service, roles, body):
         for i in (first, 1-first):
             if ROLES[i] not in roles.ids():
                 return result
+            if body["event"] == "reminisce" and not shared_recollection(service.memory, {
+                "save_id": body["save_id"], "day": body["memory_day"], "topic": body["topic"],
+            }):
+                result["reason"] = "fact"
+                return result
             system, context = prompt_for(roles, service.memory, body, i, lines[0] if lines else "")
             before = len(attempts)
             try:
@@ -328,8 +414,8 @@ async def exchange(service, roles, body):
                 source = attempts[-1] if len(attempts) > before else "primary"
             except (ProviderError, ClientError, TimeoutError, OSError) as failure:
                 result["reason"] = "timeout" if isinstance(failure, TimeoutError) else "service"
-                if primary_go:
-                    return result
+                if primary_go or body.get("profiles"):
+                    return result  # Never send Studio text to a separate fallback service.
                 try:
                     text = await asyncio.wait_for(go_reply(system, context), 5)
                     source = "go"
@@ -348,6 +434,11 @@ async def exchange(service, roles, body):
         if "aside" in body:
             phrase = ASIDES[body["aside"]][2]
             if not matches_aside(phrase, lines, body["days_ago"]):
+                result["reason"] = "fact"
+                return result
+        elif body["event"] == "reminisce":
+            cue = CUES[body["topic"]]
+            if not any(cue[j:j+2] in lines[0] for j in range(len(cue)-1)):
                 result["reason"] = "fact"
                 return result
         elif not matches_plate(body["topic"], lines):

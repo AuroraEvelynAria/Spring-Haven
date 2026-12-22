@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from aiohttp import ClientSession, ClientTimeout, web
 
-from . import home_exchange, home_lines
+from . import home_association, home_exchange, home_lines
 from .beats import BeatConfigurationError, BeatLibrary
 from .config import CoreConfig
 from .document_import import DocumentImportError, extract_document, extract_web_document
@@ -107,6 +107,7 @@ def build_app(
     app.router.add_post("/providers/diagnose", _provider_diagnose)
     app.router.add_post("/home/dialogue", _home_dialogue)
     app.router.add_post("/home/memories", _home_memories)
+    app.router.add_post("/home/recollection", _home_recollection)
     app.router.add_get("/network/proxy", _network_proxy_status)
     app.router.add_post("/network/proxy", _network_proxy_config)
     app.router.add_post("/vision/analyze", _vision_analyze)
@@ -266,6 +267,14 @@ async def _provider_profile_config(request: web.Request) -> web.Response:
         return _error(400, str(exc), retryable=False)
 
 
+async def _home_recollection(request: web.Request) -> web.Response:
+    try:
+        allowed = home_exchange.shared_recollection(request.app[SERVICE_KEY].memory, await request.json())
+    except (ValueError, MemoryStoreError):
+        return _error(400, "invalid household recollection", retryable=False)
+    return _ok({"allowed": allowed})
+
+
 async def _home_memories(request: web.Request) -> web.Response:
     try:
         count = home_exchange.remember(request.app[SERVICE_KEY].memory, await request.json())
@@ -279,6 +288,10 @@ async def _home_dialogue(request: web.Request) -> web.Response:
         body = await request.json()
     except ValueError:
         body = None
+    if isinstance(body, dict) and body.get("event") == "associate":
+        if not home_association.valid(body):
+            return _error(400, "invalid household association", retryable=False)
+        return _ok(await home_association.choose(request.app[SERVICE_KEY], request.app[ROLES_KEY], body))
     if home_exchange.valid_scene(body):
         return _ok(await home_exchange.exchange(request.app[SERVICE_KEY], request.app[ROLES_KEY], body))
     # Older clients send just two labels and expect the original two-line format.

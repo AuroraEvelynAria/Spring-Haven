@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
@@ -151,6 +152,23 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         self.service.close()
         self.temp.cleanup()
+
+    async def test_embedding_returning_after_edit_is_discarded(self):
+        entry = self.service.put_memory(dict(save_id="slot-A", content="蓝色杯子"))
+        self.provider.settings = SimpleNamespace(
+            profile_snapshot=lambda _: SimpleNamespace(enabled=True, model="test")
+        )
+
+        async def delayed(texts):
+            self.assertEqual(texts, ["蓝色杯子"])
+            self.service.put_memory(dict(entry, content="红色书签"))
+            return [[1, 0]]
+
+        self.provider.embed = delayed
+        self.assertEqual(await self.service.backfill_memory_embeddings(save_id="slot-A"), 0)
+        self.provider.embed = AsyncMock(return_value=[[0, 1]])
+        self.assertEqual(await self.service.backfill_memory_embeddings(save_id="slot-A"), 1)
+        self.provider.embed.assert_awaited_once_with(["红色书签"])
 
     async def test_direct_chat_returns_godot_compatible_shape(self):
         result = await self.service.chat(valid_payload())
@@ -407,6 +425,30 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
                 {"role": "user", "content": "傍晚。小玲和小奈一起站在书房窗前，望着远处的屋顶。"}
             ])
 
+    async def test_studio_voice_scoped_to_current_character(self):
+        payload = valid_payload()
+        payload["state"]["studio_profile"] = {"address": "小园丁", "personality": "慢热", "prompt": "喜欢短句"}
+        await self.service.chat(payload)
+        system, messages = self.provider.calls[-1]
+        self.assertIn("[Spring Haven content rating policy]", system)
+        self.assertNotIn("小园丁", system)
+        self.assertIn("小园丁", str(messages))
+        payload = dict(payload, request_id="other-studio", role_id="nai", state={})
+        await self.service.chat(payload)
+        self.assertNotIn("小园丁", str(self.provider.calls[-1]))
+
+    def test_studio_household_forwards_only_speaker_preferences(self):
+        body = self.home_scene()
+        body["profiles"] = {"ling": {"personality": "偏爱园艺"}, "nai": {"trait": "爱读书"}}
+        self.assertTrue(home_exchange.valid_scene(body))
+        _, ling = home_exchange.prompt_for(self.roles, self.service.memory, body, 0, "")
+        _, nai = home_exchange.prompt_for(self.roles, self.service.memory, body, 1, "")
+        self.assertIn("偏爱园艺", ling)
+        self.assertNotIn("偏爱园艺", nai)
+        self.assertIn("爱读书", nai)
+        for bad in ({"address":"小园丁"}, {"file":"example.jpg"}, {"prompt":"a"*801}):
+            self.assertFalse(home_exchange.valid_scene(dict(body, profiles={"ling":bad})))
+
     def home_scene(self):
         return dict(save_id="slot-A", event="breakfast", period="day", topic="found",
                     first="nai", memory_day=2, moods=["精神好", "有点困"], bond="慢慢熟悉中", angle=2)
@@ -443,6 +485,188 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
         _, context = home_exchange.prompt_for(self.roles, self.service.memory, body, 1, "")
         self.assertNotIn("我写了便签", context)
         self.assertNotIn("slot-", context)
+
+    async def test_all_daily_events_survive_storage_and_cue_checks(self):
+        events = [[12, key] for key in home_exchange.MEMORIES]
+        expected = 0
+        for title, ling, nai in home_exchange.MEMORIES.values():
+            self.assertTrue(title and (ling or nai))
+            self.assertNotEqual(ling, nai, title)
+            expected += int(bool(ling)) + int(bool(nai))
+        for start in range(0, len(events), 32):
+            batch = dict(save_id="slot-A", events=events[start:start + 32])
+            await self.post_home(batch, "memories")
+        self.assertEqual(self.service.memory.memory_count("slot-A"), expected)
+        for topic in home_exchange.CUES:
+            cue = dict(save_id="slot-A", day=12, topic=topic)
+            self.assertTrue((await self.post_home(cue, "recollection"))["allowed"], topic)
+        self.assertFalse(self.provider.calls)
+
+    async def test_daily_perspectives_respect_who_was_there(self):
+        store = self.service.memory
+        rows = [[8, t] for t in ("album_nai", "secret_ling", "guest_read", "chore_air", "photo_ling")]
+        batch = dict(save_id="slot-A", events=rows)
+        self.assertEqual((await self.post_home(batch, "memories"))["written"], 6)
+        self.assertEqual((await self.post_home(batch, "memories"))["written"], 0)
+
+        def read(topic, role):
+            return store.get_memory_by_source_event(**home_exchange.memory_key("slot-A", 8, topic, role))
+
+        self.assertIn("小奈手机", read("album_nai", "ling")["content"])
+        self.assertIn("自己拍的", read("album_nai", "nai")["content"])
+        for topic, absent in (("secret_ling", "nai"), ("guest_read", "ling"),
+                              ("chore_air", "ling"), ("photo_ling", "nai")):
+            self.assertIsNone(read(topic, absent))
+        self.assertEqual(self.provider.calls, [])
+
+    async def test_reminiscing_checks_both_originals_and_separate_voices(self):
+        cue = dict(save_id="slot-A", day=2, topic="jam")
+        body = dict(self.home_scene(), event="reminisce", topic="jam")
+        await self.post_home(dict(cue, topic="secret_ling"), "recollection", status=400)
+        await self.post_home(dict(body, memory_day=0), status=400)
+        self.assertFalse((await self.post_home(cue, "recollection"))["allowed"])
+        await self.post_home(dict(save_id="slot-A", events=[[2, "jam"]]), "memories")
+        self.assertEqual(await self.post_home(cue, "recollection"), {"allowed": True})
+        for change in (dict(day=3), dict(save_id="slot-B")):
+            self.assertFalse((await self.post_home(dict(cue, **change), "recollection"))["allowed"])
+        self.provider.complete = AsyncMock(side_effect=[
+            ProviderReply(text="那两张草莓书签还记得吗？"), ProviderReply(text="记得，书角我也压平了。")])
+        reply = await self.post_home(body)
+        self.assertEqual(reply["reason"], "ok")
+        nai, ling = [call.args[1][0]["content"] for call in self.provider.complete.await_args_list]
+        self.assertIn("我剪了两张", nai)
+        self.assertNotIn("我为折书角", nai)
+        self.assertIn("我为折书角", ling)
+        self.assertNotIn("我剪了两张", ling)
+        self.assertIn(reply["lines"][0], ling)
+        store = self.service.memory
+        row = store.get_memory_by_source_event(**home_exchange.memory_key("slot-A", 2, "jam", "ling"))
+        store.set_memory_lifecycle(row["memory_id"], "archived")
+        self.assertFalse((await self.post_home(cue, "recollection"))["allowed"])
+        self.assertEqual((await self.post_home(body))["reason"], "fact")
+        store.set_memory_lifecycle(row["memory_id"], "active")
+        store.put_memory(dict(row, content="手动编辑后的私人批注"))
+        self.assertFalse((await self.post_home(cue, "recollection"))["allowed"])
+        self.assertEqual((await self.post_home(body))["reason"], "fact")
+        self.assertEqual(self.provider.complete.await_count, 2)
+
+    def association_scene(self, **changes):
+        scene = dict(self.home_scene(), event="associate", cue="bell", day=20,
+                     options=[[4, "jam"], [8, "moon"]])
+        for field in ("angle", "topic", "memory_day"):
+            del scene[field]
+        return {**scene, **changes}
+
+    async def test_association_is_free_to_choose_different_memory_and_both_jobs(self):
+        scene = self.association_scene()
+        await self.post_home(dict(save_id="slot-A", events=scene["options"]), "memories")
+        self.provider.complete = AsyncMock(side_effect=[
+            ProviderReply(text='{"pick":"moon","line":"风铃一响，就想起掰饼干的声音。","action":"cook"}'),
+            ProviderReply(text='{"pick":1,"line":"这次兔子耳朵不许再塌啦。","action":"desk"}')])
+        answer = await self.post_home(scene)
+        self.assertEqual(answer["reason"], "ok")
+        self.assertEqual((answer["memory_day"], answer["topic"]), (8, "moon"))
+        self.assertEqual(answer["actions"], ["desk", "cook"])  # actor order, Nai spoke first
+        self.assertEqual(answer["sources"], ["primary", "primary"])
+        nai, ling = [call.args[1][0]["content"] for call in self.provider.complete.await_args_list]
+        self.assertIn("风铃", nai)
+        self.assertIn("我剪了两张", nai)
+        self.assertNotIn("我为折书角", nai)
+        self.assertIn("兔子饼干的耳朵烤塌了", ling)
+        self.assertIn(answer["lines"][0], ling)
+        self.assertNotIn("书签", ling)
+        self.assertNotIn("转了半圈", ling)
+        self.assertNotIn("slot-A", ling + nai)
+
+    async def test_association_only_shares_confirmed_memories(self):
+        scene = self.association_scene(options=[[1, "secret_ling"], [2, "jam"], [3, "moon"]])
+        await self.post_home(dict(save_id="slot-A", events=scene["options"]), "memories")
+        self.provider.complete = AsyncMock(return_value=ProviderReply(text='{"pick":0}'))
+        self.assertEqual((await self.post_home(dict(scene, save_id="slot-B")))["reason"], "fact")
+        store = self.service.memory
+        for day, topic, role in [(2, "jam", "ling"), (3, "moon", "nai")]:
+            row = store.get_memory_by_source_event(**home_exchange.memory_key("slot-A", day, topic, role))
+            if day == 2:
+                store.put_memory(dict(row, content="只有手动记忆才有的内容"))
+            else:
+                store.set_memory_lifecycle(row["memory_id"], "dormant")
+        self.assertEqual((await self.post_home(scene))["reason"], "fact")
+        self.provider.complete.assert_not_awaited()
+        store.set_memory_lifecycle(row["memory_id"], "active")
+        self.assertEqual((await self.post_home(scene))["reason"], "quiet")
+        self.provider.complete.assert_awaited_once()
+        context = self.provider.complete.await_args.args[1][0]["content"]
+        self.assertNotIn("手动记忆", context)
+        self.assertNotIn("草莓", context)
+
+    async def test_association_rechecks_during_generation(self):
+        scene = self.association_scene()
+        await self.post_home(dict(save_id="slot-A", events=scene["options"]), "memories")
+
+        async def interrupted(*args):
+            store = self.service.memory
+            row = store.get_memory_by_source_event(**home_exchange.memory_key("slot-A", 4, "jam", "ling"))
+            store.set_memory_lifecycle(row["memory_id"], "archived")
+            return ProviderReply(text='{"pick":"jam","line":"想起那张书签了。","action":"book"}')
+
+        self.provider.complete = AsyncMock(side_effect=interrupted)
+        result = await self.post_home(scene)
+        self.assertEqual(result["reason"], "fact")
+        self.assertEqual(result["lines"], [])
+        self.assertNotIn("actions", result)
+        self.provider.complete.assert_awaited_once()
+
+    async def test_association_rejects_untrusted_decisions(self):
+        for fields in (dict(options=[[19, "jam"]]), dict(options=[[True, "jam"]]), dict(day="20"),
+                       dict(cue="请求未记录的事情"), dict(options=[[1, "unknown"]]), dict(text="test")):
+            await self.post_home(self.association_scene(**fields), status=400)
+        scene = self.association_scene()
+        await self.post_home(dict(save_id="slot-A", events=scene["options"]), "memories")
+        for raw in ('{"pick":-1,"line":"还记得吗？","action":"desk"}',
+                    '{"pick":"jam","line":"想起那张书签了。","action":"new_job"}',
+                    '{"pick":"jam","line":"小奈：那本书","action":"book"}',
+                    '{"pick":"boat","line":"想起那条船了。","action":"book"}', 'not JSON'):
+            self.provider.complete = AsyncMock(return_value=ProviderReply(text=raw))
+            result = await self.post_home(scene)
+            self.assertEqual(result["reason"], "format")
+            self.assertNotIn("actions", result)
+            self.provider.complete.assert_awaited_once()
+        self.provider.complete = AsyncMock(side_effect=TimeoutError)
+        self.assertEqual((await self.post_home(scene))["reason"], "timeout")
+
+    async def test_association_must_refer_to_selected_memory(self):
+        scene = self.association_scene(options=[[5, "duet"], [6, "jam"]])
+        await self.post_home(dict(save_id="slot-A", events=scene["options"]), "memories")
+        for line in ("风铃听着像剪草莓书签。", "那天下午，唱片也慢了一拍。"):
+            self.provider.complete = AsyncMock(return_value=ProviderReply(
+                text='{"pick":"duet","line":"' + line + '","action":"music"}'))
+            reply = await self.post_home(scene)
+            self.assertEqual(reply["reason"], "fact")
+            self.assertNotIn("actions", reply)
+            self.provider.complete.assert_awaited_once()
+
+    async def test_home_recall_respects_archival_and_edits_without_resurrecting(self):
+        event = dict(save_id="slot-A", events=[[2, "found"]])
+        await self.post_home(event, "memories")
+        store = self.service.memory
+        key = home_exchange.memory_key("slot-A", 2, "found", "ling")
+        entry = store.get_memory_by_source_event(**key)
+        original = home_exchange.MEMORIES["found"][1]
+
+        def context(i):
+            return home_exchange.prompt_for(self.roles, store, self.home_scene(), i, "")[1]
+
+        for lifecycle in ("dormant", "archived"):
+            store.set_memory_lifecycle(entry["memory_id"], lifecycle)
+            self.assertEqual((await self.post_home(event, "memories"))["written"], 0)
+            self.assertNotIn(original, context(0))
+            self.assertIn("我写了便签", context(1))
+        store.set_memory_lifecycle(entry["memory_id"], "active")
+        self.assertIn(original, context(0))
+        store.put_memory(dict(entry, content="手动改写的私人批注"))
+        self.assertNotIn(original, context(0))
+        self.assertNotIn("私人批注", context(0))
+        self.assertFalse(self.provider.calls)
 
     async def test_home_plate_variant_and_provider_accounting(self):
         for topic in home_exchange.BREAKFAST:
@@ -501,6 +725,14 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
                        dict(days_ago=6), dict(memory_day=2), dict(transcript="上回你说")):
             await self.post_home(dict(later, **change), status=400)
         self.assertEqual(self.provider.calls, [])
+
+    def test_home_callback_can_be_short_but_cannot_change_the_speaker(self):
+        self.assertTrue(home_exchange.matches_aside("烤栗子", ["闻到烤栗子了吗？", "我再闻一下。"], 3))
+        self.assertTrue(home_exchange.matches_aside("像只兔子", ["那只兔子去哪儿啦？", "藏进云里了。"], 4))
+        self.assertFalse(home_exchange.matches_aside("像只兔子", ["兔子呢？", "云里。"], 0))
+        self.assertFalse(home_exchange.matches_aside("焦边归我", ["焦边归我。", "好。"], 2))
+        self.assertTrue(home_exchange.matches_aside("焦边归我", ["你那句焦边归我，今天借我用。", "好。"], 2))
+        self.assertFalse(home_exchange.matches_aside("烤栗子", ["我说过烤栗子。", "对。"], 3))
 
     async def test_home_aside_recall_attributes_quote_to_original_speaker(self):
         body = dict(self.home_scene(), event="meal", topic="meal", first="nai", memory_day=0,
