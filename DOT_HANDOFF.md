@@ -1,10 +1,18 @@
 # Spring Haven 小家生活与晨光绘本接力
 
-最新试玩版为 `SpringHaven-QuietGifts-win64.zip`，对应源码为 `SpringHaven-QuietGifts-source.zip`。按 J 打开小家手账，点页顶书签切换。`HomeJournal.gd` 与主菜单共用 `BookTurn.gdshader`，手账单独设置封皮和装订线位置。按 F8 检查实际上屏的对白来源。
+最新试玩版为 `SpringHaven-PhotoMoment-win64.zip`，对应源码为 `SpringHaven-PhotoMoment-source.zip`。按 J 打开小家手账，点页顶书签切换。`HomeJournal.gd` 与主菜单共用 `BookTurn.gdshader`，手账单独设置封皮和装订线位置。按 F8 检查实际上屏的对白来源。
+
+角色档案入口：主菜单的「工坊与实验室 → 角色工坊 → 编辑形象与性格」。数据与素材仅在本机角色目录中；角色内部 ID 不变。旧的显式 `--home-rigs` 参数仍优先用于诊断。角色工坊测试在全新的临时用户目录运行 `ResidentStudioCheck.gd -- --isolated-studio-check --test-rig=绝对路径/ling.glb`，再以相同隔离目录运行 `-- --isolated-studio-check --reload`；临时根目录需包含 `SpringHaven-Handoff-`。不要传个人用户目录。双人看照片用 `HomePhotoMomentCheck.gd`；带真实渲染加 `-- --observe` 从空相册验证无人操作时会自行拍摄、坐下分享并离开。工坊文字、人物图像、相册不能写入公共测试日志或打包。
+
+`HomePhotoMoment.gd` 从本旅程的相册挑选照片，在沙发两侧动态生成临时站点，收起手机时释放。独立测试档可运行 `--fixed-fps 30 --script res://scripts/diagnostics/HomePhotoMomentCheck.gd` 检查搬家与中断，再加 `-- --observe` 用图形渲染器从空相册观察完整的自主过程。
+
+手机按 `O` 打开。`HomePhone.gd` 负责排队、手持物、独立视口与旅程相册，`HomeMobile.gd` 负责桌面、相机和翻页。正式相册在手记文件同目录的 `<旅程>.json.photos/ling` 和 `nai` 下，照片不会发给对话模型。临时相册每人仅保留最近 24 张。无画面时不生成照片。请在独立用户目录中运行 `--fixed-fps 30 --script res://scripts/diagnostics/HomePhoneCheck.gd` 验证取景与存档，`--headless` 只覆盖不需要画面的项目。
+
+小家默认显示布偶。本机人形测试在启动命令末尾加 `-- --home-rigs=绝对目录`，目录内放 `ling.glb` 和 `nai.glb`，缺少模型或必要骨骼会按角色退回布偶。仅使用可信的自带贴图 GLB。当前只验证过两套使用日文骨名和 D 变形腿链的 MMD 转换模型，头身比例和原有蒙皮各自保留。不要将私人模型放进发布包。用 `--headless --fixed-fps 30 --script res://scripts/diagnostics/HomeMotionCheck.gd` 做两次轮班和移桌检查，可在末尾加相同人形参数。另用 `HomeTracesCheck.gd -- --seed=1721 --days=7` 回归餐桌两侧相向拥堵。
 
 早餐会接住之前的闲聊。两人说完后，`HomeMemory.notice_taste` 才登记偏好，`favors` 最多保留六条。接下来五天里，每顿早餐最多推一只小碟。小碟抵达对方手边才记为送出，折书角后的和好早餐优先。手账 K 页显示最近的一次。`HomeTracesCheck.gd` 的默认种子会跑完从闲聊到留焦边的过程。
 
-两人会在闲聊中记住一句话。新增片段请同步更新 `HomePhrases.gd` 和 `home_exchange.py` 的 ASIDES，保持编号、最初说话人、话题和短语一致。`HomeDialogue.heard` 收到两句后才写入当前旅程。可选存档字段 `aside` 只留最近一段的编号、起始日和重提日。请求只传已知编号与相隔天数，服务端校验说话方向，拒绝自由文本。用 `HomeDialogueCheck.gd` 检查换人、重载、中断、离线和跨旅程隔离。
+小家闲聊支持 17 个片段。新增片段请同步更新 `HomePhrases.gd` 和 `home_exchange.py` 的 ASIDES，保持编号、说话人、场景和短语一致。`HomeDialogue.heard` 等两句实际说完，连回应里的熟悉细节也可以记住。`asides` 保存最近八个片段的编号、起始日和重提日，兼容旧 `aside`。重提时只传编号与间隔天数，原先听的人在 2 至 5 天后先开口，每天最多重提一次。`voices` 存最近 16 条去掉称呼和语气词等细微差异后的文本摘要值。用 `HomeDialogueCheck.gd` 检查换人、重载、中断、去重和跨旅程隔离。
 
 `HomeHabits.gd` 存储兴趣、计划和最近一次临时帮忙，只有实际完成的事才可作为下一次普通闲聊的话题。日程和视线由本地模拟处理。独立目录运行 `--headless --fixed-fps 30 --script res://scripts/diagnostics/HomeHabitsCheck.gd` 检查门墙遮挡、兴趣、跨日计划、手账切页和滚动。
 
@@ -45,14 +53,15 @@
 
 - [HomeDialogue.gd](godot/scenes/SharedHome/HomeDialogue.gd) 在相聚前准备台词，开口时确定本轮对白。至少间隔 45 秒，最多同时一轮。切换本地或离开场景后旧回复失效。[HomePhrases.gd](godot/scenes/SharedHome/HomePhrases.gd) 优先选择最近没说过的句子。v6 手记兼容旧档，存 32 条去标点指纹，不存逐字稿。
 - [HomeBreakfast.gd](godot/scenes/SharedHome/HomeBreakfast.gd) 和 [HomeMemory.gd](godot/scenes/SharedHome/HomeMemory.gd) 决定实际分支。故事簿保存事件，可变的早餐对白显示为小记。关键剧情与离家补算继续用本地规则。
-- [home_exchange.py](companion-core/src/spring_haven_core/home_exchange.py) 处理两个角色依次说话和四类心织事件。游戏源码和导出资源共用 Companion Core 的 `/home/dialogue`。旧两字段协议仍兼容，`tools/home_dialogue.py` 只供旧工具使用。主用模型可能先使用核心配置的备用服务。请求异常后可尝试本机独立配置的 OpenCode Go。不要读取、转发或打包真实凭据。
-- `/home/memories` 按旅程、天数、事件和角色写入取走留饭、红叶书签、晾收衬衫和草莓书签。读取最近 32 条小事，成功后记下同步日期。选本地台词也会同步本机记忆。旅程召回仍依赖检索，尚未实现所有家务和人物视野的通用记忆。
+- [home_exchange.py](companion-core/src/spring_haven_core/home_exchange.py) 处理两个角色依次说话和心织事件。游戏源码和导出资源共用 Companion Core 的 `/home/dialogue`。旧两字段协议仍兼容，`tools/home_dialogue.py` 只供旧工具使用。主用模型可能先使用核心配置的备用服务。请求异常后可尝试本机独立配置的 OpenCode Go。不要读取、转发或打包真实凭据。
+- `/home/memories` 仅收旅程、日期和 [事件编号](companion-core/src/spring_haven_core/home_memories.py)。缺席者不写入。选择本地台词仍会同步到本机核心。手账展示最近 32 条，`stories.pending_days` 每类保留至多 64 个待同步日期。信物尚未同步的初次经历占其中一个位置。每批最多 32 件，按日期发送。旧档从手账和各事件最后发生日补回有据可查的记录。
+- `HomeRecollections` 检查现场物件和住户视野。正式旅程在 `/home/recollection` 核对同一日双方仍活跃、启用且正文未改的记忆。`reminisce` 对话只提供当前说话者的预设记忆和已说的上句。`HomeRecollectionsCheck.gd` 测第 40 天、遮挡、换档、中断和后续行动，另加 `-- --observe` 可从新档旁观到第 9 天。`HomeDialogueCheck.gd` 测断线重启补传与写盘失败。Python 回归见 `test_heartloom.py`、`test_memory_dedup.py` 和 `test_contract.py`。
 - [HomeDialogueCheck.gd](godot/scripts/diagnostics/HomeDialogueCheck.gd) 用模拟服务，覆盖轮换、读档、迟到、取消、切换旅程、首次确认后不重复导入、三种早餐和 F8。使用独立 APPDATA，在 godot 目录运行 `godot --headless --fixed-fps 30 --script res://scripts/diagnostics/HomeDialogueCheck.gd`。带画面时可换成 `--disable-vsync`，并在命令尾部加 `-- --shots`。
 - 在 companion-core 目录用已安装依赖的 Python 运行 `python -m unittest discover -s tests -p test_contract.py -k home`。测试无需外部服务。
 
 ## 已验证与下一轮
 
 - 源码检查通过 188 个 Godot 脚本、9 组共 457 项游戏检查和 320 个核心测试。真实渲染下对白检查 44 项通过。五天模拟里有 21 次相聚、28 段小事，寻路失败为零。
-- 隔离测试用游戏连接本机核心，再连接回环地址上的模拟模型。两次 HTTP 请求，两句上屏。第二次有第一句，两人分别拿到自己的回忆。没有使用真实供应商，没有验证任何个人密钥的有效性或计费。
+- 模型对话开启时，`/home/dialogue` 的 `associate` 事件由 `home_association.py` 处理。游戏传同旅程已同步的候选日期和编号，心织筛选至多 12 件双方有效的原始经历。首人按标识选择并说一句，听者只见选中事件的自己视角和上句。两人各自选择可执行动作或保持原计划，也可沉默。`HomeAssociationCheck.gd` 用模拟服务测试跨主题、换档、非法动作、站位冲突及重载。独立测试档另用 OpenCode Go 实测过风铃引起的唱片回忆。不要将真实密钥、测试档或请求日志放入仓库。
 - Windows 试玩包完成组件、隐私、压缩包校验。用已安装的 Godot 加载导出的 PCK，通过对白 44 项、首次引导 23 项。独立 EXE 的冷启动、正式密钥和供应商真实延迟仍待实测。
 - 建议接下来先采样多次日常相聚，检查同义复述、迟到比例与手写故事的重复频率。当前只有标点归一化和少量早餐事实规则，无法保证每句模型对白都符合情境。不要仅凭联网开关或模型请求成功判断角色说了什么。

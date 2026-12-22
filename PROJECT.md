@@ -27,7 +27,7 @@ This is a translation of *The Dog-Eared Page* from the [story collection](godot/
 | You missed the toast | A covered plate and a note | Take your share that day and they may talk about the empty plate tomorrow. Watching alone leaves your own bond unchanged. |
 | You took a slice only from the fridge | One slice is missing, yet the covered plate is untouched | Tomorrow they might suggest putting the note on the fridge. If both portions stayed put, they might wonder how to make the note easier to spot. |
 
-Godot uses time, relationships and completed actions to choose among authored scenes. The optional model supplies two lines for some casual exchanges. Game logic handles the cooking, carrying and clearing. The red leaf on the README is a separate reading routine. It can appear without a disagreement.
+Godot uses time, relationships and completed actions to choose everyday scenes. With model dialogue on, residents can also pick a memory, talk about it and choose what to do next. Game logic handles cooking, carrying and clearing. The red leaf on the README is a separate reading routine. It can appear without a disagreement.
 
 [Choosing the cook](godot/scenes/SharedHome/HomeMemory.gd) · [Breakfast actions](godot/scenes/SharedHome/HomeBreakfast.gd) · [Home dialogue](godot/scenes/SharedHome/HomeDialogue.gd)
 
@@ -57,7 +57,7 @@ The [role registry](companion-core/config/roles.example.json) includes Ling, Nai
 
 ## 3. The 2D stage and Character Studio
 
-✅ Layered portraits support blinking, gaze, breathing, expressions and lip sync. The 2D stage and the 3D rooms render separately. [Character Studio](godot/scenes/CharacterStudio/CharacterStudio.gd) lets you preview expressions and motion.
+✅ Layered portraits support blinking, gaze, breathing, expressions and lip sync. The 2D stage and the 3D rooms render separately. [Character Studio](godot/scenes/CharacterStudio/CharacterStudio.gd) lets you preview expressions and motion. Edit a resident’s local profile to import a static PNG portrait for journeys, or a compatible self-contained MMD GLB for either Shared Home resident. Each role can have a player form of address, personality and additional dialogue preferences; a resident’s chosen hobby also biases discretionary activities. This is local file import, not Workshop publishing.
 
 The model sends constrained semantic cues. The portrait adapter performs them. The [Live2D adapter](godot/scripts/ui/Live2DRig.gd) shares the layered portrait interface. Supply your own gd_cubism extension and models to enable it. Layered portraits remain available as a fallback.
 
@@ -130,9 +130,13 @@ I built **Heartloom** as a separate module. Its name means weaving your time tog
 
 ✅ **The life system handles the present. Heartloom handles the past.** Heartloom organises journey memories by world time and stores them in local SQLite. Often-recalled experiences gain stability. Details fade and long stretches of time become digests and milestones. Relevant memories and qualitative descriptions of current needs can be sent to the selected model, including a remote service if you use one.
 
-✅ **One note, two memories.** After you take the toast, Nai remembers writing the note and Ling remembers drawing a strawberry. The local Core records [four kinds of household events](companion-core/src/spring_haven_core/home_exchange.py) in Heartloom by journey and character. The household journal still drives actions and furniture. It summarises variable breakfast exchanges and keeps fingerprints of recent lines to avoid repeats.
+✅ **One note, two memories.** After you take the toast, Nai remembers writing the note and Ling remembers drawing a strawberry. The local Core records [household experiences](companion-core/src/spring_haven_core/home_memories.py) by journey and participant. A solo activity stays with the person who did it. Taking a photo and sharing it are separate events. Heartloom records who took or shared a photo without reading its contents.
 
-💭 I’d like the residents to distinguish more of what they saw from what they heard later. Only selected events have both perspectives today. A journey chat can still miss a relevant memory.
+✅ **A wind chime reminds Ling of a record.** In one test, Ling saw the chime on day 24 and remembered a record skipping on day 5. They had tapped out the same beat. Nai asked if they could try it again. Both chose music, so one walked to the turntable while the other went to listen.
+
+With model dialogue on, [free association](companion-core/src/spring_haven_core/home_association.py) runs at most once per in-game day. The first resident to spot an object can choose from up to 12 shared experiences at least two days old or stay quiet. The listener gets her own side of the selected memory and the line she just heard. Each can keep her routine, read, write, tend plants, play a record or prepare a snack. The game checks stations and paths. Local dialogue retains [authored recollections](godot/scenes/SharedHome/HomeRecollections.gd) after at least five days.
+
+💭 I’d like the residents to distinguish more of what they saw from what they heard later. Only selected objects can spark these exchanges today. A journey chat can still miss a relevant memory.
 
 **Implemented in Heartloom**
 
